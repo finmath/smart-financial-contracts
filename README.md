@@ -44,6 +44,9 @@ uses `FixedRateBond` and `FixedRateBondLib` with an existing ERC-20 asset and a
 local cash-settlement adapter. Its tests run agreement, asset delivery, coupons
 and redemption with real transfers between participant wallets on an isolated chain.
 
+For secondary-market trades, see the [design note](doc/secondary-market-dvp/coupon-bearing-asset.tex)
+and [sequence diagram](doc/secondary-market-dvp/coupon-bearing-asset.puml) on settling a bond sale while a coupon payment is pending.
+
 The [FX Spot Trade demo](solidity/examples/fx-spot-trade/README.md) includes
 ERC-20 settlement contracts, a factory, local tests and an ERC-8100 lifecycle
 walkthrough. Its existing copy in `representable-contract-state` remains available.

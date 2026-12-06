@@ -1,0 +1,25 @@
+@startuml
+title Secondary sale of bond units carrying coupon C
+hide footbox
+
+participant "Trade DvP\nERC-6123" as Trade
+participant "Coupon DvP\nERC-7573" as Coupon
+
+[-> Trade : inceptTrade\nUnits, coupon set, dirty amount
+Trade -> Coupon : Check all listed coupons are attached and available
+
+alt Trade confirms first
+    [-> Trade : confirmTrade
+    Trade -> Coupon : Recheck all listed entitlements
+    Trade -> Trade : Exchange units and coupon rights\nfor the dirty amount atomically
+    Coupon <-] : inceptTransfer\nLock C for discharge
+    Coupon <-] : confirmTransfer
+    Coupon -> Coupon : Pay the buyer for these units\nand discharge C atomically
+else Coupon C is locked first
+    Coupon <-] : inceptTransfer\nLock C for discharge
+    Coupon -> Trade : cancelTrade for each open trade\nthat includes the locked entitlement
+    Coupon <-] : confirmTransfer
+    Coupon -> Coupon : Pay the seller for these units\nand discharge C atomically
+    [-> Trade : inceptTrade\nRemaining coupons, new dirty amount
+end
+@enduml

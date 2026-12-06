@@ -1,0 +1,62 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[hmargin=18mm,vmargin=16mm]{geometry}
+\usepackage{graphicx}
+\graphicspath{{doc/secondary-market-dvp/}}
+\usepackage[colorlinks=true,urlcolor=blue]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\pagestyle{empty}
+
+\begin{document}
+\section*{Secondary-market DvP for a coupon-bearing asset}
+
+A buyer who pays the dirty amount for bond units acquires the right to each
+full coupon included in the sale. If the issuer starts paying one of those
+coupons while the trade is open, the seller could receive a coupon already
+included in the buyer's price. The proposed bond contract links the trade
+and coupon delivery-versus-payment (DvP) operations through the same
+coupon entitlements.
+
+\textbf{Open the trade.}
+The ERC-6123 \texttt{inceptTrade} request specifies the number of units and
+the dirty amount (clean consideration plus accrued interest on those units).
+The trade data identifies the included coupons. The contract accepts the
+proposal only if the units still carry every listed entitlement and each is
+available for discharge. Ownership stays with the seller until settlement.
+
+\textbf{If the trade confirms first.}
+At \texttt{confirmTrade}, the contract rechecks the entitlements. If all
+remain attached and available, it atomically delivers the units and their
+coupon rights to the buyer against the dirty amount paid to the seller.
+When a coupon falls due, ERC-7573 \texttt{inceptTransfer} requests payment
+and the bond contract locks the entitlement for discharge. At
+\texttt{confirmTransfer}, successful coupon settlement pays the holder
+(now the buyer for these units) and discharges the claim atomically.
+
+\textbf{If a listed coupon is locked first.}
+If \texttt{inceptTransfer} arrives while the trade is open, the bond contract
+locks the entitlement and, in the same transaction, calls ERC-6123
+\texttt{cancelTrade} for every open proposal that includes it, acting with
+each inceptor's authorization. The canceled proposal can no longer confirm.
+At \texttt{confirmTransfer}, successful settlement pays the seller, who still
+holds the units, and discharges the coupon. To proceed with the sale, the
+parties must open a new trade for the remaining coupons at a new dirty amount.
+
+{\centering
+  \includegraphics[width=0.96\linewidth]{coupon-bearing-asset-sequence.pdf}
+  \par}
+
+\textbf{References}
+
+\small
+Christian P. Fries and Peter Kohl-Landgraf (2025).
+\emph{On Smart Derivative and Smart Bond Contracts: How Smart Financial
+Contracts can advance Digital Market Infrastructures}.
+\href{https://ssrn.com/abstract=5200210}{SSRN 5200210}.
+
+Christian P. Fries and Peter Kohl-Landgraf (2023, revised 2025).
+\emph{Stateless and Secure Delivery versus Payment across Blockchains}.
+\href{https://ssrn.com/abstract=4628811}{SSRN 4628811}.
+\end{document}
