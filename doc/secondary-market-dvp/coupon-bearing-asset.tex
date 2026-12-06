@@ -1,32 +1,68 @@
-\documentclass[10pt,a4paper]{article}
+\documentclass[11pt,a4paper,bibliography=totoc]{scrartcl}
 \usepackage[T1]{fontenc}
-\usepackage{lmodern}
-\usepackage[hmargin=18mm,vmargin=16mm]{geometry}
+\usepackage[english]{babel}
+\usepackage{times}
+\usepackage{microtype}
 \usepackage{graphicx}
 \graphicspath{{doc/secondary-market-dvp/}}
-\usepackage[colorlinks=true,urlcolor=blue]{hyperref}
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{0.6em}
-\pagestyle{empty}
+\usepackage[aboveskip=8pt,belowskip=0pt,margin=10pt,labelfont=bf,format=plain]{caption}
+\usepackage{scrlayer-scrpage}
+\usepackage[pdfversion=1.7,colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,
+  pdftitle={Secondary-market DvP for a coupon-bearing asset}]{hyperref}
+
+\setkomafont{disposition}{\normalfont\usefont{T1}{phv}{m}{n}\selectfont}
+\setkomafont{pageheadfoot}{\normalfont}
+\clearpairofpagestyles
+\ihead{Secondary-market DvP for a coupon-bearing asset}
+\cfoot*{\pagemark}
+\pagestyle{scrheadings}
+
+\title{Secondary-market DvP\\for a coupon-bearing asset}
+\author{}
+\date{}
 
 \begin{document}
-\section*{Secondary-market DvP for a coupon-bearing asset}
+\maketitle
+\vspace{-4.5em}
 
-A buyer who pays the dirty amount for bond units acquires the right to each
-full coupon included in the sale. If the issuer starts paying one of those
+\subsubsection*{Abstract}
+\begin{small}
+\noindent
+For a coupon-bearing asset, \emph{discharge versus payment} links the issuer's
+coupon payment to the discharge of the holder's claim. A race condition can
+arise when this operation overlaps with delivery versus payment (DvP) on a
+secondary-market sale. On settlement, the buyer pays the agreed dirty amount
+for the bond units and acquires the right to each full coupon included in
+the sale. If the issuer starts paying one of those
 coupons while the trade is open, the seller could receive a coupon already
-included in the buyer's price. The proposed bond contract links the trade
-and coupon delivery-versus-payment (DvP) operations through the same
-coupon entitlements.
+included in the buyer's price.
 
-\textbf{Open the trade.}
+A smart contract can resolve this race condition by linking trade settlement
+and coupon discharge.
+\end{small}
+
+\section{Introduction}
+
+Consider a sale agreed just before a bond's next coupon falls due. The buyer
+agrees to pay accrued interest as part of the dirty price and to receive the
+full coupon. Until the trade settles, the seller still holds the units. If the
+issuer locks the coupon in the meantime, the seller can no longer deliver it
+with the bond.
+
+\section{Coupling asset transfer and coupon discharge}
+
+\subsection{Trade inception}
+
 The ERC-6123 \texttt{inceptTrade} request specifies the number of units and
 the dirty amount (clean consideration plus accrued interest on those units).
 The trade data identifies the included coupons. The contract accepts the
 proposal only if the units still carry every listed entitlement and each is
 available for discharge. Ownership stays with the seller until settlement.
 
-\textbf{If the trade confirms first.}
+\subsection{Settlement order}
+Figure~\ref{fig:sequence} shows the two possible orderings.
+
+\paragraph{If the trade confirms first.}
 At \texttt{confirmTrade}, the contract rechecks the entitlements. If all
 remain attached and available, it atomically delivers the units and their
 coupon rights to the buyer against the dirty amount paid to the seller.
@@ -35,7 +71,7 @@ and the bond contract locks the entitlement for discharge. At
 \texttt{confirmTransfer}, successful coupon settlement pays the holder
 (now the buyer for these units) and discharges the claim atomically.
 
-\textbf{If a listed coupon is locked first.}
+\paragraph{If a listed coupon is locked first.}
 If \texttt{inceptTransfer} arrives while the trade is open, the bond contract
 locks the entitlement and, in the same transaction, calls ERC-6123
 \texttt{cancelTrade} for every open proposal that includes it, acting with
@@ -44,19 +80,25 @@ At \texttt{confirmTransfer}, successful settlement pays the seller, who still
 holds the units, and discharges the coupon. To proceed with the sale, the
 parties must open a new trade for the remaining coupons at a new dirty amount.
 
-{\centering
+\begin{figure}[ht]
+  \centering
   \includegraphics[width=0.96\linewidth]{coupon-bearing-asset-sequence.pdf}
-  \par}
+  \caption{Coupon entitlement on the traded units depends on whether trade
+    confirmation or the coupon lock occurs first.}
+  \label{fig:sequence}
+\end{figure}
 
-\textbf{References}
-
+\begin{thebibliography}{9}
 \small
+\bibitem{smart-bonds}
 Christian P. Fries and Peter Kohl-Landgraf (2025).
 \emph{On Smart Derivative and Smart Bond Contracts: How Smart Financial
 Contracts can advance Digital Market Infrastructures}.
 \href{https://ssrn.com/abstract=5200210}{SSRN 5200210}.
 
+\bibitem{cross-chain-dvp}
 Christian P. Fries and Peter Kohl-Landgraf (2023, revised 2025).
 \emph{Stateless and Secure Delivery versus Payment across Blockchains}.
 \href{https://ssrn.com/abstract=4628811}{SSRN 4628811}.
+\end{thebibliography}
 \end{document}
