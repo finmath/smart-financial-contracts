@@ -1,9 +1,12 @@
 @startuml
 title Secondary sale of bond units carrying coupon C
 hide footbox
+skinparam sequenceBoxBorderColor #AEB3BB
 
-participant "Trade DvP\nERC-6123" as Trade
-participant "Coupon DvP\nERC-7573" as Coupon
+box "Bond smart contract" #F5F5F5
+    participant "Trade DvP\nERC-6123\n---\n:ISDCTrade" as Trade
+    participant "Coupon DvP\nERC-7573\n---\n:ILockingContract" as Coupon
+end box
 
 [-> Trade : inceptTrade\nUnits, coupon set, dirty amount
 Trade -> Coupon : Check all listed coupons are attached and available
