@@ -49,6 +49,9 @@ jobs:
         run: npm test
 
   fx-spot-trade:
+    env:
+      # Protect JVMs even if the runner or distribution caches an older patch.
+      JAVA_TOOL_OPTIONS: "-XX:-UseBASE64Intrinsics"
     name: FX Spot Trade demo tests
     runs-on: ubuntu-latest
     defaults:
@@ -63,14 +66,26 @@ jobs:
           cache: false
       - name: Test FX Spot Trade lifecycle
         run: forge test -vv
+      - name: Run headless FX Spot Trade demo
+        run: python3 scripts/headless-demo.py --output target/headless-demo/ci
+      - name: Upload headless FX demo evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fx-spot-trade-headless-demo
+          path: solidity/examples/fx-spot-trade/target/headless-demo/ci
+          if-no-files-found: ignore
       - name: Check generated XML template
         run: python3 scripts/generate-xml-template.py --check
-      - name: Set up Java for the XML renderer
+      - name: Set up Java for the demo and XML renderer
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '21'
+          check-latest: true
           cache: maven
+      - name: Test the Java FX Spot Trade demo
+        run: mvn -B -f demo/pom.xml test
       - name: Test ERC-8100 XML rendering
         run: mvn -B -f test/xml/pom.xml test
 

@@ -1,5 +1,112 @@
 # FX Spot Trade demo
 
+## Java demo
+
+[`FXSpotTradeDemo`](demo/src/main/java/net/finmath/smartcontract/demo/FXSpotTradeDemo.java)
+runs the settlement sequence on a fresh local blockchain. It requires Java 17+,
+Maven, and Foundry (`forge` and `anvil`) on `PATH`.
+
+From the repository root:
+
+```bash
+mvn -f solidity/examples/fx-spot-trade/demo/pom.xml compile exec:java
+```
+
+The Java demo builds the Solidity contracts, starts its own Anvil on an available
+loopback port, and performs these steps:
+
+1. Deploy BASE (18 decimals) and QUOTE (6 decimals) ERC-20 tokens.
+2. Mint 5 BASE and 10 QUOTE to the deployer.
+3. Transfer 5 BASE to Party B and 10 QUOTE to Party A.
+4. Deploy `FxSpotTradeFactory`, which creates the shared settlement router.
+5. Party A approves the router for 1.10 QUOTE; Party B approves it for 1 BASE.
+6. Party A calls `createTrade` with both token addresses and the two parties.
+7. Party A incepts a trade to receive 1 BASE and pay 1.10 QUOTE, obtaining the
+   generated trade ID from the transaction's `TradeIncepted` event.
+8. Party B confirms that ID and the same terms, settling both legs atomically.
+
+The factory constructor takes no arguments. The two parties are fixed when
+`createTrade` creates the bilateral trade instance. Router approvals precede
+creation in the [sequence diagram](FxSpotTradeSequence.svg); confirmation uses
+the original amounts and signs from Party A's perspective.
+
+The demo prints deployed addresses, the generated trade ID, the settlement
+transaction hash, and balances before and after settlement. It checks transaction
+success, lifecycle phases, router registration and consumption, final balances,
+total supplies, and consumed allowances. Expected final balances are:
+
+| Party | BASE | QUOTE |
+|---|---:|---:|
+| A | 1 | 8.90 |
+| B | 4 | 1.10 |
+
+The three actors use unlocked accounts on the demo's disposable Anvil chain.
+The runner stops its chain on completion or failure; deployments are temporary.
+Build and chain logs are written below `demo/target/`.
+
+To run the integration test, which also checks both ERC-20 transfer events in
+the confirmation receipt and rejection of a repeated confirmation:
+
+```bash
+mvn -f solidity/examples/fx-spot-trade/demo/pom.xml test
+```
+
+For an IDE, import `demo/pom.xml` as a Maven project and run
+`net.finmath.smartcontract.demo.FXSpotTradeDemo.main`. The demo finds the Solidity
+project when launched from inside this checkout; an explicit path to
+`solidity/examples/fx-spot-trade` can also be passed as its sole argument.
+
+## Headless local demo
+
+Run the lifecycle from one terminal with Python 3.9+ and Foundry (`forge`, `cast`,
+and `anvil`) on `PATH`:
+
+```bash
+# From the repository root
+python3 solidity/examples/fx-spot-trade/scripts/headless-demo.py
+```
+
+The runner builds the contracts, starts its own Anvil on an available loopback
+port, deploys and funds the example tokens, and creates a router-registered trade.
+It checks settlement, cancellation and successive trades on the same instance,
+including exact balances, allowances and retained trade history. Each run stops
+its Anvil process when finished, including on failure or interruption.
+
+The automated scenario is:
+
+1. Fund Party B with 5 BASE (18 decimals) and Party A with 10 QUOTE (6 decimals).
+2. Incept trade `1`: Party A receives 1 BASE and pays 1.10 QUOTE. Attempt
+   confirmation with only the BASE leg approved and verify atomic rollback.
+3. Approve the QUOTE leg and settle trade `1`, consuming both exact allowances.
+4. Let Party B incept and cancel trade `2`, with no token movements.
+5. Approve an operator for both participants, settle trade `3` at the original
+   amounts on their behalf, and revoke the operator approvals.
+
+The final balances are 2 BASE / 7.80 QUOTE for Party A and 3 BASE / 2.20 QUOTE for
+Party B. Trades `1` and `3` remain settled and trade `2` remains canceled.
+
+The console prints the evidence directory and the result. To choose a fresh
+output directory explicitly:
+
+```bash
+python3 solidity/examples/fx-spot-trade/scripts/headless-demo.py \
+  --output /tmp/fx-spot-demo-run-1
+```
+
+Existing output directories are rejected so earlier evidence is preserved. The
+report records the outcome and lifecycle checks alongside transaction receipts,
+block-pinned state snapshots, build/chain logs and the contracts' ERC-8100 XML
+templates. Token quantities are recorded as exact integer strings in smallest
+token units. The XML files are templates; rendered XML and browser views remain
+part of the renderer tour below.
+
+The runner drives the existing FX contracts directly through local EVM RPC and
+records deployment and workflow evidence. The FX example has no
+participant REST backends, Pontes adapters or product-definition registry
+integration; the proposed framework integration is described at the end of this
+guide. The runner uses only its own disposable local chain and requires no wallet
+configuration or external service.
+
 ## FX Spot Trade lifecycle tour with Foundry and ERC-8100
 
 This tour runs the included `FxSpotTrade` contracts locally and observes the trade instance and both example tokens through the generic ERC-8100 `EvmXmlRenderer`.
