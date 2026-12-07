@@ -2,20 +2,17 @@
 pragma solidity ^0.8.24;
 
 import {ProductLib} from "../../smartProductFramework/products/ProductLib.sol";
-import {FixedRateBondConventions} from "../../smartProductFramework/products/bonds/FixedRateBondConventions.sol";
+import {CouponMath} from "../../smartProductFramework/products/CouponMath.sol";
 import {
-    FixedRateBondLib,
-    CouponPeriod,
-    CouponPayment,
-    CouponPaymentInception,
-    CouponPaymentStatus,
-    CouponSettlement,
-    FixedRateBondTerms,
-    IPaymentOracleConfiguration
-} from "./FixedRateBondLib.sol";
+    CouponPeriod, FixedRateBondTerms, FixedRateBondDeploymentPayload, FixedRateBondSpec,
+    InvalidAmount, InvalidCouponPeriod, InvalidCouponFrequency
+} from "./FixedRateBondSpec.sol";
+import {IProductDefinitionRegistry} from "../../smartProductFramework/productDefinitionRegistry/IProductDefinitionRegistry.sol";
+import {ITextResource} from "../../erc8100/ITextResource.sol";
+import {FixedRateBondCouponSettlement, CouponPaymentStatus, CouponSettlement} from "./FixedRateBondCouponSettlement.sol";
 import {AbstractProduct} from "../../smartProductFramework/products/AbstractProduct.sol";
 import {IRepresentableStateVersioned} from "../../erc8100/IRepresentableState.sol";
-import {BondSettlementModules} from "./BondSettlementModules.sol";
+import {BondSettlementModules, IPaymentOracleConfiguration, IVersionedPaymentOracleConfiguration} from "./BondSettlementModules.sol";
 import {CommonDeploymentParams} from "../../smartProductFramework/productFactories/ProductDeploymentTypes.sol";
 
 import {IClientRegistry} from "../../smartProductFramework/clientRegistry/IClientRegistry.sol";
@@ -25,8 +22,15 @@ import {IDecryptionContractInceptionCallback} from "@finmath.net/dvp/contracts/I
 //will be moved to utils folder from OpenZeppelin v5.0
 import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ISDCTrade} from "@finmath.net/sdc/contracts/ISDCTrade.sol";
 import {TradeAuthorizable} from "@finmath.net/sdc/contracts/TradeAuthorizable.sol";
+
+/// @notice One scheduled payment per specified denomination, in minor currency units.
+struct CouponPayment {
+    uint64 paymentDate;
+    uint256 amount;
+}
 
 /**
  * @title FixedRateBond
@@ -41,9 +45,12 @@ import {TradeAuthorizable} from "@finmath.net/sdc/contracts/TradeAuthorizable.so
  * @author Raphael Prandtl
  * @author Christian Fries
  */
-contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAuthorizable, ReentrancyGuard, IRepresentableStateVersioned {
+contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAuthorizable, ReentrancyGuard, IRepresentableStateVersioned {
 
-    uint256 private constant COUPON_ID_DOMAIN = uint256(1) << 255;
+    /// @notice Decimal places of amounts, percentage values and the annual coupon rate.
+    uint8 public constant amountScale = FixedRateBondSpec.AMOUNT_SCALE;
+    uint8 public constant percentageScale = FixedRateBondSpec.PERCENTAGE_SCALE;
+    uint8 public constant rateScale = FixedRateBondSpec.RATE_SCALE;
 
     // ------------------------------ Enums ------------------------------ */
 
@@ -69,8 +76,6 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
         address receiver;
         uint256 cashAmount;
     }
-
-    // Coupon periods and static deployment terms are declared in FixedRateBondLib.
 
     // ------------------------------ Immutable State ------------------------------ */
 
@@ -162,20 +167,16 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
 
     // ------------------------------ Custom Errors ------------------------------ */
 
+    /// @dev The linked specification can raise this error during bond construction.
+    error InvalidIssuanceDates();
     error NotBuyer(address caller);
     error NotDemoPaymentContract(address caller);
     error InvalidTradeStatus(TradeStatus current);
     error InvalidCounterparty(address party);
+    error InvalidSettlementContract(address target);
     error BuyerNotEligible(address buyer);
     error TermsMismatch(bytes32 expected, bytes32 actual);
-    error InvalidAmount();
-    error InvalidIssuanceDates();
-    error InvalidCouponPeriod(uint256 index);
-    error InvalidCouponFrequency(uint8 couponsPerYear);
-    error CouponNotDue(uint256 index, uint256 paymentDate);
-    error CouponPaymentWindowClosed(uint256 index);
-    error CouponAlreadyRequested(uint256 index);
-    error UnexpectedPaymentOracle(address expected, address actual);
+    error UnsupportedStateVersion();
     error InvalidCouponPaymentState(uint256 index, CouponPaymentStatus status);
     error InvalidTradeData();
     error NotMatured(uint64 maturityDate);
@@ -207,14 +208,24 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
      * @param productPayload ABI-encoded FixedRateBondDeploymentPayload.
      */
     constructor(CommonDeploymentParams memory common, bytes memory productPayload, BondSettlementModules memory modules) AbstractProduct(common) {
-        (FixedRateBondTerms memory p, address registry, bytes32 economics) =
-            FixedRateBondLib.initializeBond(productPayload, common, modules, couponPeriods);
+        FixedRateBondDeploymentPayload memory payload = abi.decode(productPayload, (FixedRateBondDeploymentPayload));
+        FixedRateBondTerms memory p = payload.terms;
+        if (p.buyer == address(0)) revert ZeroAddress("buyer");
+        if (p.buyer == common.productProvider) revert InvalidCounterparty(p.buyer);
+        if (modules.assetToken.code.length == 0) revert InvalidSettlementContract(modules.assetToken);
+        if (modules.paymentContract.code.length == 0) revert InvalidSettlementContract(modules.paymentContract);
+        address registry = IProductDefinitionRegistry(common.productRegistry).clientRegistryAddress();
+        if (registry == address(0)) revert ZeroAddress("clientRegistry");
+        FixedRateBondSpec.validate(payload, block.timestamp);
+        couponPeriods = payload.couponPeriods;
+
+        bytes32 payloadHash = keccak256(abi.encode(address(this), common.productProvider, p, payload.couponPeriods));
+        economicTermsHash = keccak256(abi.encode(payloadHash, ITextResource(common.productTermsTemplate).contentHash()));
         issuer = common.productProvider;
         buyer = p.buyer;
         assetToken = modules.assetToken;
         paymentContract = modules.paymentContract;
         clientRegistry = registry;
-        economicTermsHash = economics;
 
         initialAggregateAmount = p.initialAggregateAmount;
         specifiedDenomination = p.specifiedDenomination;
@@ -229,6 +240,11 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
         settlementDate = p.settlementDate;
 
         // The bilateral trade starts Inactive.
+    }
+
+    /// @notice Glossary identifier for the day-count convention used to calculate coupons.
+    function dayCountConvention() public pure returns (string memory) {
+        return CouponMath.code(FixedRateBondSpec.DAY_COUNT);
     }
 
     // ------------------------------ Modifiers ------------------------------ */
@@ -434,32 +450,20 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
     ) external onlyBuyer nonReentrant {
         if (positionState == PositionState.Undelivered) revert InvalidPositionState(positionState);
         _touchState();
-        FixedRateBondLib.inceptCouponPayment(
-            couponPeriods,
-            _couponSettlements[index],
-            _couponIndexByPaymentId,
-            index,
-            transaction,
-            CouponPaymentInception({
-                calculationAmount: specifiedDenomination,
-                unitCount: assetTokenAmount(),
-                rate: interestRate,
-                frequency: couponsPerYear,
-                scale: rateScale,
-                expectedGenerationOracle: expectedGenerationOracle,
-                paymentContract: paymentContract,
-                payer: issuer,
-                payee: buyer
-            })
+        if (index >= couponPeriods.length) revert InvalidCouponPeriod(index);
+        CouponSettlement storage settlement = _couponSettlements[index];
+        FixedRateBondCouponSettlement.requirePayable(
+            settlement, index, couponPeriods[index].paymentDate, paymentContract, buyer, expectedGenerationOracle
+        );
+        FixedRateBondCouponSettlement.inceptCouponPayment(
+            settlement, _couponIndexByPaymentId, index, couponAmount(index), paymentContract, issuer, buyer, transaction
         );
     }
 
     /** @notice Stable coupon id in a domain disjoint from issuance and redemption asset legs. */
     function couponPaymentRequestId(uint256 index) external view returns (bytes32) {
         if (index >= couponPeriods.length) revert InvalidCouponPeriod(index);
-        return bytes32(
-            ((uint256(uint160(address(this))) << 96) ^ COUPON_ID_DOMAIN) | uint96(index + 1)
-        );
+        return FixedRateBondCouponSettlement.requestId(index);
     }
 
     function couponPaymentStatus(uint256 index) external view returns (CouponPaymentStatus) {
@@ -469,11 +473,11 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
     /** @dev Dispatches coupon ids to their logical claim lock; all other ids use the asset lock. */
     function onInceptionCompleted(uint256 id) public override returns (bytes4) {
         if (msg.sender != paymentContract) revert NotDemoPaymentContract(msg.sender);
-        uint256 indexPlusOne = _couponIndexPlusOne(id);
+        uint256 indexPlusOne = _couponIndexByPaymentId[id];
         if (indexPlusOne == 0) return super.onInceptionCompleted(id);
         uint256 index = indexPlusOne - 1;
         _touchState();
-        FixedRateBondLib.completeCouponLock(
+        FixedRateBondCouponSettlement.completeCouponLock(
             _couponSettlements[index], index, id, paymentContract, issuer, buyer
         );
         return IDecryptionContractInceptionCallback.onInceptionCompleted.selector;
@@ -483,18 +487,14 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
     ///      Direct key submission would let a pending settlement be front-run without payment.
     function transferWithKey(uint256 id, bytes memory key) public override {
         if (msg.sender != paymentContract) revert NotDemoPaymentContract(msg.sender);
-        uint256 indexPlusOne = _couponIndexPlusOne(id);
+        uint256 indexPlusOne = _couponIndexByPaymentId[id];
         if (indexPlusOne == 0) {
             super.transferWithKey(id, key);
             return;
         }
         uint256 index = indexPlusOne - 1;
         _touchState();
-        FixedRateBondLib.transferCouponWithKey(_couponSettlements[index], index, id, key);
-    }
-
-    function _couponIndexPlusOne(uint256 id) private view returns (uint256 indexPlusOne) {
-        return _couponIndexByPaymentId[id];
+        FixedRateBondCouponSettlement.transferCouponWithKey(_couponSettlements[index], index, id, key);
     }
 
     // ------------------------------ Economics ------------------------------ */
@@ -512,7 +512,7 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
 
     /// @dev The library computes one unit's coupon independently of the bond's position size.
     function _couponAmountPerUnit(uint256 index) private view returns (uint256) {
-        return FixedRateBondLib.couponAmount(couponPeriods[index], specifiedDenomination, interestRate, couponsPerYear, rateScale);
+        return FixedRateBondSpec.couponAmountPerUnit(couponPeriods[index], specifiedDenomination, interestRate, couponsPerYear);
     }
 
     /// @notice Returns the number of coupon periods.
@@ -527,12 +527,16 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
 
     /// @notice Returns the cash amount payable by the buyer at settlement.
     function settlementAmount() public view returns (uint256) {
-        return FixedRateBondLib.bondPercentageAmount(false);
+        return _percentageAmount(issuePrice);
     }
 
     /// @notice Returns the amount repaid at maturity.
     function finalRedemptionAmount() public view returns (uint256) {
-        return FixedRateBondLib.bondPercentageAmount(true);
+        return _percentageAmount(finalRedemptionPercentage);
+    }
+
+    function _percentageAmount(uint256 percentage) private view returns (uint256) {
+        return Math.mulDiv(initialAggregateAmount, percentage, 100 * 10 ** uint256(percentageScale));
     }
 
     /// @notice Unadjusted start of the first interest accrual period.
@@ -543,7 +547,7 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
     /// @notice ICMA document status, issued once initial delivery against payment completes.
     /// @dev Remains ISSUED through settlement and redemption; no separate mutable status.
     function documentStatus() external view returns (string memory) {
-        return FixedRateBondLib.documentStatus(positionState != PositionState.Undelivered);
+        return positionState == PositionState.Undelivered ? "PENDING" : "ISSUED";
     }
 
     /// @notice ICMA document identity for this chain, bond and represented-state revision.
@@ -554,7 +558,12 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
 
     /// @notice ICMA payment-frequency label, with ATMATURITY for a single final coupon.
     function interestPaymentFrequency() external view returns (string memory) {
-        return FixedRateBondLib.interestPaymentFrequency(couponPeriods.length, couponsPerYear);
+        if (couponPeriods.length == 1) return "ATMATURITY";
+        if (couponsPerYear == 1) return "ANNUALLY";
+        if (couponsPerYear == 2) return "SEMIANNUALLY";
+        if (couponsPerYear == 4) return "QUARTERLY";
+        if (couponsPerYear == 12) return "MONTHLY";
+        revert InvalidCouponFrequency(couponsPerYear);
     }
 
     /// @notice Following payment dates and ACT/ACT ICMA amounts per specified denomination.
@@ -576,7 +585,8 @@ contract FixedRateBond is FixedRateBondConventions, AbstractProduct, DemoAssetLo
     ///      revert; exact-block rendering then requires templates without revision-dependent
     ///      bindings such as documentId(). This is not termsHash.
     function stateVersion() public view override returns (uint256) {
-        return FixedRateBondLib.representedStateVersion(_localStateVersion);
+        if (!ITextResource(productTermsTemplate).isFinalized()) revert UnsupportedStateVersion();
+        return _localStateVersion + IVersionedPaymentOracleConfiguration(paymentContract).oracleConfigurationVersion();
     }
 
     /// @notice Current configured issuer oracle, not a frozen DvP leg's generation oracle.

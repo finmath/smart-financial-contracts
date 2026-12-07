@@ -31,8 +31,9 @@ remain separate from the GitHub repository name.
 
 The Smart Product Framework and its demo implementations were originally
 distributed through the ERC-8100 repository (`representable-contract-state`).
-The framework provides product factories and definitions, a client registry,
-product indications, XML-representable product state and settlement helpers. See the [framework guide](solidity/framework/README.md) and
+The framework provides shared product definitions, a client registry,
+provider-specific indications on party trading contracts, optional form schemas,
+XML-representable product state and settlement helpers. See the [framework guide](solidity/framework/README.md) and
 [migration record](docs/migration/smart-financial-contracts.md) for repository layout,
 compatibility and validation.
 
@@ -40,8 +41,9 @@ The [original ERC-8100 product demos](solidity/examples/erc8100-products/README.
 provide runnable bond and interest-rate-swap examples with their original framework.
 
 The maintained [fixed-rate bond example](solidity/framework/contracts/examples/fixedRateBond/README.md)
-uses `FixedRateBond` and `FixedRateBondLib` with an existing ERC-20 asset and a
-local cash-settlement adapter. Its tests run agreement, asset delivery, coupons
+uses an existing ERC-20 asset and a local cash-settlement adapter. The bond
+calculates the coupon due and `FixedRateBondCouponSettlement` tracks its payment.
+The tests run agreement, asset delivery, coupons
 and redemption with real transfers between participant wallets on an isolated chain.
 
 The [FX Spot Trade demo](solidity/examples/fx-spot-trade/README.md) includes

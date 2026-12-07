@@ -9,10 +9,6 @@ import {ProductXmlNoteMock} from "./ProductXmlMocks.sol";
 contract RegistryWorkflowFactoryMock is AbstractProductFactory {
     constructor(address registry) AbstractProductFactory(registry) {}
 
-    function productPayloadSchema() external pure override returns (string memory) {
-        return "test:registry-workflow:no-product-parameters";
-    }
-
     function productTermsTemplateResourceType() external pure override returns (bytes32) {
         return keccak256("TEST:REGISTRY:TERMS");
     }

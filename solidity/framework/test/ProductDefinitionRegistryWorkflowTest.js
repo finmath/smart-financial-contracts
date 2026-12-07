@@ -81,6 +81,14 @@ describe("Product definitions and per-party trading", function () {
             .filter(item => item.status === ACTIVE).map(item => item.productDefinitionId);
     }
 
+    it("publishes and revises definitions using the core factory interface alone", async function () {
+        const source = await ethers.getContractAt("IProductSchemaSource", factory.target);
+        expect(await factory.supportsInterface(source.interface.getFunction("schemaProvider").selector)).to.equal(false);
+        const definition = await publish("Core factory");
+        await registry.updateProductDefinition(definition, components());
+        expect((await registry.getProductDefinition(definition)).version).to.equal(2n);
+    });
+
     it("tracks active definitions through publication, suspension, reactivation and retirement", async function () {
         expect(await registry.productDefinitionCount()).to.equal(0n);
         expect(await registry.getProductDefinitionStates(0, 100)).to.deep.equal([]);
@@ -241,6 +249,11 @@ describe("Product definitions and per-party trading", function () {
             .to.be.revertedWithCustomError(registry, "ProductDefinitionNotActive").withArgs(definition, SUSPENDED);
         await expect(bobDesk.issueProduct(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(registry, "ProductDefinitionNotActive").withArgs(definition, SUSPENDED);
+        await clients.setClientStatus(bob.address, CLIENT.suspended);
+        await expect(bobDesk.issueProductForRequests([first], "0x"))
+            .to.be.revertedWithCustomError(registry, "ClientNotEligible").withArgs(bob.address, definition);
+        expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([first]);
+        await clients.setClientStatus(bob.address, CLIENT.active);
         await bobDesk.issueProductForRequests([first], "0x");
         expect((await bobDesk.tradeRequestState(first)).status).to.equal(REQUEST.fulfilled);
     });
