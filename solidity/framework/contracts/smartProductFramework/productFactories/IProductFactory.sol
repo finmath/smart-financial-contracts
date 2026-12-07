@@ -10,8 +10,8 @@ import {ProductDeploymentParams} from "./ProductDeploymentTypes.sol";
  * @notice Interface for a factory defining and deploying one product specification.
  *
  * @dev A product definition anchors the exact factory used for deployment.
- *      The factory provides the expected payload schema, the terms template's
- *      resource type, accepted indication categories, and product deployment.
+ *      The factory defines the terms template's resource type, accepted
+ *      indication categories and product deployment.
  *
  * @author Raphael Prandtl
  */
@@ -27,9 +27,6 @@ interface IProductFactory is IERC165 {
     function productRegistryAddress() external view returns (address);
 
     // ------------------------------ Product Specification ------------------------------ */
-
-    /// @notice Returns a human-readable description of the expected product payload.
-    function productPayloadSchema() external view returns (string memory);
 
     /// @notice Returns the required resource type of the product terms template.
     function productTermsTemplateResourceType() external view returns (bytes32);

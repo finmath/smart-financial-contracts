@@ -2,6 +2,9 @@
 pragma solidity ^0.8.24;
 
 import {AbstractProductIndication} from "../AbstractProductIndication.sol";
+import {IActiveQuotes} from "../IActiveQuotes.sol";
+import {IQuoteVersion} from "../IQuoteVersion.sol";
+import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
 /**
  * @title CurveIndications
@@ -14,7 +17,7 @@ import {AbstractProductIndication} from "../AbstractProductIndication.sol";
  *
  * @author Raphael Prandtl
  */
-contract CurveIndications is AbstractProductIndication {
+contract CurveIndications is AbstractProductIndication, IActiveQuotes, IQuoteVersion {
     // ------------------------------ Constants ------------------------------ */
 
     /// @notice Indication category exposed by this contract.
@@ -38,7 +41,7 @@ contract CurveIndications is AbstractProductIndication {
 
     // ------------------------------ Structs ------------------------------ */
 
-    /// @notice Parameters used to publish or update a quote.
+    /// @notice Parameters used to publish or update a quote in the units of IActiveQuotes.QuoteView.
     struct QuoteParams {
         string symbol;
         int256 durationInDays;
@@ -72,25 +75,6 @@ contract CurveIndications is AbstractProductIndication {
         uint256 redemptionValueE8;
         uint256 minNotionalE8;
         uint256 maxNotionalE8;
-    }
-
-    /**
-     * @notice Active quote representation returned by the read API.
-     * @dev Field order is used by the XML renderer.
-     */
-    struct QuoteView {
-        string  symbol;              // field 0
-        int256  durationInDays;      // field 1
-        uint256 settlementDate;      // field 2
-        uint256 maturityDate;        // field 3
-        string  dayCountConvention;  // field 4
-        uint256 couponRateBps;       // field 5
-        string  currency;            // field 6
-        int256  yieldBps;            // field 7
-        uint256 issuePriceE8;        // field 8
-        uint256 redemptionValueE8;   // field 9
-        uint256 minNotionalE8;       // field 10
-        uint256 maxNotionalE8;       // field 11
     }
 
     /// @notice Fixed-size discovery summary, including withdrawn quotes.
@@ -203,9 +187,9 @@ contract CurveIndications is AbstractProductIndication {
             revert QuoteAlreadyActive(curveId, params.symbol);
         }
 
-        uint256 quoteVersion = _upsertQuote(payload, params);
+        uint256 version = _upsertQuote(payload, params);
         _touchIndication(curveId, core);
-        emit CurveQuoteAdded(curveId, symbolId, params.symbol, quoteVersion);
+        emit CurveQuoteAdded(curveId, symbolId, params.symbol, version);
     }
 
     /// @notice Updates an active quote.
@@ -223,9 +207,9 @@ contract CurveIndications is AbstractProductIndication {
             revert QuoteNotActive(curveId, params.symbol);
         }
 
-        uint256 quoteVersion = _upsertQuote(payload, params);
+        uint256 version = _upsertQuote(payload, params);
         _touchIndication(curveId, core);
-        emit CurveQuoteUpdated(curveId, symbolId, params.symbol, quoteVersion);
+        emit CurveQuoteUpdated(curveId, symbolId, params.symbol, version);
     }
 
     /// @notice Withdraws an active quote from a curve.
@@ -235,12 +219,18 @@ contract CurveIndications is AbstractProductIndication {
         _ensureWritable(curveId, core.status);
 
         CurvePayload storage payload = _payloads[curveId];
-        uint256 quoteVersion = _withdrawQuote(curveId, payload, symbol);
+        uint256 version = _withdrawQuote(curveId, payload, symbol);
         _touchIndication(curveId, core);
-        emit CurveQuoteWithdrawn(curveId, _symbolId(symbol), symbol, quoteVersion);
+        emit CurveQuoteWithdrawn(curveId, _symbolId(symbol), symbol, version);
     }
 
     // ------------------------------ Product Indication ------------------------------ */
+
+    /// @inheritdoc IERC165
+    function supportsInterface(bytes4 interfaceId) public view override(AbstractProductIndication, IERC165) returns (bool) {
+        return interfaceId == type(IActiveQuotes).interfaceId || interfaceId == type(IQuoteVersion).interfaceId
+            || super.supportsInterface(interfaceId);
+    }
 
     /// @inheritdoc AbstractProductIndication
     function indicationCategory() external pure override returns (bytes32) {
@@ -314,12 +304,20 @@ contract CurveIndications is AbstractProductIndication {
     /// @notice Returns the last published data for one active or withdrawn quote.
     /// @dev symbolId is keccak256(bytes(symbol)), also returned by getQuoteStates.
     function quoteById(bytes32 curveId, bytes32 symbolId) external view returns (QuoteView memory) {
+        return _quoteView(_existingQuote(curveId, symbolId));
+    }
+
+    /// @inheritdoc IQuoteVersion
+    function quoteVersion(bytes32 curveId, bytes32 symbolId) external view override returns (uint256) {
+        return _existingQuote(curveId, symbolId).quoteVersion;
+    }
+
+    function _existingQuote(bytes32 curveId, bytes32 symbolId) internal view returns (QuoteStorage storage quote) {
         _existingCore(curveId);
-        QuoteStorage storage quote = _payloads[curveId].quotesBySymbol[symbolId];
+        quote = _payloads[curveId].quotesBySymbol[symbolId];
         if (quote.status == QuoteStatus.Unknown) {
             revert UnknownQuoteId(curveId, symbolId);
         }
-        return _quoteView(quote);
     }
 
     /// @notice Returns the number of active quotes on a curve.
@@ -340,8 +338,8 @@ contract CurveIndications is AbstractProductIndication {
         return _existingCore(_indicationIdFromPartId(partId)).status;
     }
 
-    /// @notice Returns the active quotes of a curve.
-    function activeQuotes(bytes32 curveId) external view returns (QuoteView[] memory) {
+    /// @inheritdoc IActiveQuotes
+    function activeQuotes(bytes32 curveId) external view override returns (QuoteView[] memory) {
         _existingCore(curveId);
         return _activeQuotes(curveId);
     }
@@ -386,7 +384,7 @@ contract CurveIndications is AbstractProductIndication {
 
     /// @dev Each parameter publication advances quoteVersion, even for identical input,
     ///      matching explicit content updates in ProductDefinitionRegistry.
-    function _upsertQuote(CurvePayload storage payload, QuoteParams calldata params) internal returns (uint256 quoteVersion) {
+    function _upsertQuote(CurvePayload storage payload, QuoteParams calldata params) internal returns (uint256) {
         _validateQuoteStrings(params);
 
         bytes32 symbolId = _symbolId(params.symbol);
@@ -417,7 +415,7 @@ contract CurveIndications is AbstractProductIndication {
     }
 
     /// @dev Withdraws an active quote and removes it from the active board.
-    function _withdrawQuote(bytes32 curveId, CurvePayload storage payload, string memory symbol) internal returns (uint256 quoteVersion) {
+    function _withdrawQuote(bytes32 curveId, CurvePayload storage payload, string memory symbol) internal returns (uint256) {
         bytes32 symbolId = _symbolId(symbol);
         QuoteStorage storage quote = payload.quotesBySymbol[symbolId];
 

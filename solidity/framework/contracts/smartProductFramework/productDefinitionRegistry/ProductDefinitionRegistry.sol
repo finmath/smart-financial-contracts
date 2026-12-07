@@ -12,7 +12,6 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.
 import {LibString} from "solady/src/utils/LibString.sol";
 
 import {IProductDefinitionRegistry} from "./IProductDefinitionRegistry.sol";
-import {IProductIndication} from "../productIndications/IProductIndication.sol";
 import {IProductFactory} from "../productFactories/IProductFactory.sol";
 import {TradingContractFactory} from "../trading/TradingContractFactory.sol";
 import {IClientRegistry} from "../clientRegistry/IClientRegistry.sol";
@@ -20,7 +19,7 @@ import {CommonDeploymentParams, ProductDeploymentParams} from "../productFactori
 
 /**
  * @title ProductDefinitionRegistry
- * @notice Registry for versioned product definitions, indication assignments and product issuance.
+ * @notice Registry for versioned product definitions and product issuance.
  *
  * @dev Each product definition anchors the exact factory and finalized product
  *      terms template used for deployment. The registry validates the anchored
@@ -48,9 +47,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     /// @notice Thrown when a state-part id does not represent a product definition.
     error UnknownPart(uint256 partId);
 
-    /// @notice Thrown when a required hash is zero.
-    error ZeroHash(string field);
-
     /// @notice Thrown when an address has no contract code.
     error EmptyContract(address contractAddress);
 
@@ -68,15 +64,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
 
     /// @notice Thrown when a text resource has an unexpected type.
     error InvalidResourceType(address resource, bytes32 expected, bytes32 actual);
-
-    /// @notice Thrown when a factory does not accept an indication category.
-    error UnsupportedIndicationCategory(address productIndication, bytes32 indicationCategory);
-
-    /// @notice Thrown when an indication cannot be assigned in its current status.
-    error InvalidIndicationStatus(address productIndication, IProductIndication.IndicationStatus status);
-
-    /// @notice Thrown when a product definition has no product indication assigned.
-    error MissingProductIndication(bytes32 productDefinitionId);
 
     /// @notice Thrown when a factory exposes an invalid specification.
     error InvalidProductFactory(address factory);
@@ -107,22 +94,13 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     /// @notice Emitted when a rendered product-definition state part changes.
     event StatePartUpdated(address indexed sender, address indexed stateContract, uint256 indexed partId, uint256 partVersion);
 
-    /// @notice Emitted when a product definition's product indication is assigned or replaced.
-    event ProductIndicationAssigned(bytes32 indexed productDefinitionId, address indexed productIndication, bytes32 indicationId);
-
-    /// @notice Emitted when a product definition's indication is cleared.
-    event ProductIndicationCleared(bytes32 indexed productDefinitionId);
-
     /// @notice Emitted when a product is issued.
     event ProductIssued(bytes32 indexed productDefinitionId, uint256 productDefinitionVersion, address indexed product);
 
     // ------------------------------ Storage ------------------------------ */
 
     /// @notice Monotonic version of all product-definition XML parts.
-    /// @dev Separate from the component version used to bind trade requests. Lifecycle and
-    ///      indication-assignment changes also advance this checked counter. XML embeds only
-    ///      stored definition data and references to finalized, immutable ITextResource content;
-    ///      indication payloads are rendered by the indication contract.
+    /// @dev Publication, component updates and lifecycle changes advance this counter.
     uint256 public override stateVersion;
 
     /// @dev partId is not stored because it is derivable from the key.
@@ -133,13 +111,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         string name;
         uint256 version;
         ProductDefinition productDefinition;
-    }
-
-    /// @notice Indication assigned to a product definition.
-    struct ProductIndicationAssignment {
-        address productIndication;
-        bytes32 indicationId;
-        uint256 partId;
     }
 
     /// @notice Client registry used for eligibility checks.
@@ -153,9 +124,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
 
     /// @notice Every definition in first-publication order. Entries are never removed.
     EnumerableSet.Bytes32Set private _productDefinitionIds;
-
-    /// @dev Keyed by the same productDefinitionId as _productDefinitionsById.
-    mapping(bytes32 => ProductIndicationAssignment) internal _indicationsByDefinitionId;
 
     /// @notice Verifies a product is issued by this registry.
     mapping(address => bool) private _isRegisteredProduct;
@@ -208,12 +176,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
 
         ProductDefinitionStorage storage definitionStorage = _existingProductDefinition(productDefinitionId);
         _ensureProductDefinitionWritable(productDefinitionId, definitionStorage.status);
-        // Revalidate existing indication assignment if factory is updated
-        ProductIndicationAssignment storage assignment = _indicationsByDefinitionId[productDefinitionId];
-        if (assignment.productIndication != address(0) && definitionStorage.productDefinition.productFactory != productDefinition.productFactory) {
-            _validateProductIndication(productDefinition.productFactory, assignment.productIndication, assignment.indicationId);
-        }
-
         definitionStorage.productDefinition = productDefinition;
         _touchProductDefinition(definitionStorage);
 
@@ -282,52 +244,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
 
     function getProductDefinitionStatus(bytes32 productDefinitionId) external view override returns (ProductDefinitionStatus) {
         return _productDefinitionsById[productDefinitionId].status;
-    }
-
-    // ------------------------------ Product Indication Assignment ------------------------------ */
-
-    /// @notice Assigns (or replaces) the product indication of a product definition.
-    function setProductIndication(bytes32 productDefinitionId, address productIndication, bytes32 indicationId) external onlyOwner {
-        ProductDefinitionStorage storage definitionStorage = _existingProductDefinition(productDefinitionId);
-        _ensureProductDefinitionWritable(productDefinitionId, definitionStorage.status);
-
-        uint256 partId = _validateProductIndication(definitionStorage.productDefinition.productFactory, productIndication, indicationId);
-
-        ProductIndicationAssignment storage assignment = _indicationsByDefinitionId[productDefinitionId];
-        if (assignment.productIndication == productIndication && assignment.indicationId == indicationId && assignment.partId == partId) {
-            return;
-        }
-        assignment.productIndication = productIndication;
-        assignment.indicationId = indicationId;
-        assignment.partId = partId;
-        definitionStorage.updatedAt = uint64(block.timestamp);
-        ++stateVersion;
-
-        emit ProductIndicationAssigned(productDefinitionId, productIndication, indicationId);
-        emit StatePartUpdated(msg.sender, address(this), _partIdFromProductDefinitionId(productDefinitionId), definitionStorage.version);
-    }
-
-    /// @notice Clears the indication assigned to a product definition.
-    function clearProductIndication(bytes32 productDefinitionId) external onlyOwner {
-        ProductDefinitionStorage storage definitionStorage = _existingProductDefinition(productDefinitionId);
-        _ensureProductDefinitionWritable(productDefinitionId, definitionStorage.status);
-
-        _existingProductIndicationAssignment(productDefinitionId);
-        delete _indicationsByDefinitionId[productDefinitionId];
-        definitionStorage.updatedAt = uint64(block.timestamp);
-        ++stateVersion;
-
-        emit ProductIndicationCleared(productDefinitionId);
-        emit StatePartUpdated(msg.sender, address(this), _partIdFromProductDefinitionId(productDefinitionId), definitionStorage.version);
-    }
-
-    /**
-     * @notice Returns the indication assigned to a product definition.
-     * @dev Does not revalidate the indication's current lifecycle status.
-     */
-    function productIndicationOfDefinition(bytes32 productDefinitionId) external view returns (address productIndication, bytes32 indicationId, uint256 partId) {
-        ProductIndicationAssignment storage assignment = _existingProductIndicationAssignment(productDefinitionId);
-        return (assignment.productIndication, assignment.indicationId, assignment.partId);
     }
 
     // ------------------------------ Product Issuance ------------------------------ */
@@ -399,7 +315,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
             _include(definitionStorage.productDefinition.productTermsTemplate),
             "</ProductTermsTemplate>",
             "</ProductResources>",
-            _productIndicationAssignmentXml(productDefinitionId),
             "</ProductDefinition>"
         );
     }
@@ -410,21 +325,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         return string.concat(
             "<xi:include href=\"", LibString.escapeHTML(href),
             "\" parse=\"text\" evmstate:integrity=\"", _integrity(textResource.contentHash()), "\"/>"
-        );
-    }
-
-    function _productIndicationAssignmentXml(bytes32 productDefinitionId) internal view returns (string memory) {
-        ProductIndicationAssignment storage assignment = _indicationsByDefinitionId[productDefinitionId];
-        if (assignment.productIndication == address(0)) {
-            return "<ProductIndicationAssignment assigned=\"false\"/>";
-        }
-
-        return string.concat(
-            "<ProductIndicationAssignment assigned=\"true\"",
-            " contractAddress=\"", Strings.toHexString(assignment.productIndication), "\"",
-            " indicationId=\"", _bytes32ToHexString(assignment.indicationId), "\"",
-            " partId=\"", assignment.partId.toString(), "\"",
-            "/>"
         );
     }
 
@@ -495,13 +395,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         }
     }
 
-    function _existingProductIndicationAssignment(bytes32 productDefinitionId) internal view returns (ProductIndicationAssignment storage assignment) {
-        assignment = _indicationsByDefinitionId[productDefinitionId];
-        if (assignment.productIndication == address(0)) {
-            revert MissingProductIndication(productDefinitionId);
-        }
-    }
-
     function _ensureProductDefinitionWritable(bytes32 productDefinitionId, ProductDefinitionStatus status) internal pure {
         if (status == ProductDefinitionStatus.Retired || status == ProductDefinitionStatus.Archived) {
             revert ProductDefinitionNotWritable(productDefinitionId, status);
@@ -537,7 +430,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
 
     function _validateProductFactory(address factory) internal view {
         _validateContractAddress(factory, "productFactory");
-        // Must advertise IProductFactory via ERC-165
         if (!factory.supportsInterface(type(IProductFactory).interfaceId)) {
             revert InvalidInterface(factory);
         }
@@ -547,10 +439,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
             if (configuredAddress != address(this)) revert FactoryNotConfigured(configuredAddress);
         } catch {
             revert ContractCallFailed(factory, "productRegistryAddress()");
-        }
-        // Factory must declare its payload schema and the resource type of its terms template.
-        if (bytes(productFactory.productPayloadSchema()).length == 0) {
-            revert InvalidProductFactory(factory);
         }
         if (productFactory.productTermsTemplateResourceType() == bytes32(0)) {
             revert InvalidProductFactory(factory);
@@ -575,38 +463,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
             if (actualResourceType != expectedResourceType) revert InvalidResourceType(resource, expectedResourceType, actualResourceType);
         } catch {
             revert ContractCallFailed(resource, "resourceType()");
-        }
-    }
-
-    function _validateProductIndication(address productFactory, address productIndication, bytes32 indicationId) internal view returns (uint256 partId) {
-        _validateContractAddress(productIndication, "productIndication");
-        if (indicationId == bytes32(0)) revert ZeroHash("indicationId");
-        // Must advertise IProductIndication via ERC-165
-        if (!productIndication.supportsInterface(type(IProductIndication).interfaceId)) {
-            revert InvalidInterface(productIndication);
-        }
-        IProductIndication indication = IProductIndication(productIndication);
-        // Indication must be in valid state
-        try indication.indicationStatus(indicationId) returns (IProductIndication.IndicationStatus status) {
-            if (status != IProductIndication.IndicationStatus.Active && status != IProductIndication.IndicationStatus.Suspended) {
-                revert InvalidIndicationStatus(productIndication, status);
-            }
-        } catch {
-            revert ContractCallFailed(productIndication, "indicationStatus()");
-        }
-        // Indication must be of a category accepted by the product / product factory
-        try indication.indicationCategory() returns (bytes32 category) {
-            if (!IProductFactory(productFactory).isAcceptedIndicationCategory(category)) {
-                revert UnsupportedIndicationCategory(productIndication, category);
-            }
-        } catch {
-            revert ContractCallFailed(productIndication, "indicationCategory()");
-        }
-        // Get partId of the indication (used for rendering)
-        try indication.partIdForIndication(indicationId) returns (uint256 resolvedPartId) {
-            partId = resolvedPartId;
-        } catch {
-            revert ContractCallFailed(productIndication, "partIdForIndication()");
         }
     }
 

@@ -1,5 +1,6 @@
 import hre from "hardhat";
 import { AbiCoder, keccak256, sha256, toUtf8Bytes } from "ethers";
+import { publishParameterGlossary } from "../../resources/deployment/publish.js";
 import { confirmReviewedClientData } from "./clientRegistry.js";
 
 export const utc = date => BigInt(Date.parse(`${date}T00:00:00Z`) / 1000);
@@ -60,16 +61,26 @@ export async function deployFixedRateBondDemo() {
     const payment = await deploy("DemoPayment", [operator.address, cash.target]);
     const indications = await deploy("CurveIndications", [issuer.address]);
     const productLib = await deploy("ProductLib");
-    const bondLib = await deploy("FixedRateBondLib");
-    const factory = await deploy("FixedRateBondFactory",
-        [registry.target, indications.target, payment.target, token.target],
-        { libraries: { ProductLib: productLib.target, FixedRateBondLib: bondLib.target } });
-
-    const termsText = '<FixedRateBond demo="true"/>';
+    const bondSpec = await deploy("FixedRateBondSpec");
+    const couponSettlement = await deploy("FixedRateBondCouponSettlement");
+    const creator = await deploy("FixedRateBondCreator", [], {
+        libraries: {
+            ProductLib: productLib.target,
+            FixedRateBondSpec: bondSpec.target,
+            FixedRateBondCouponSettlement: couponSettlement.target
+        }
+    });
+    const libraries = { FixedRateBondCreator: creator.target };
     async function resource(type, mediaType, text) {
         const content = toUtf8Bytes(text);
         return deploy("TextResource", [issuer.address, type, mediaType, content, keccak256(content)]);
     }
+    const glossary = await publishParameterGlossary(resource);
+    const schemas = await deploy("FixedRateBondSchemas", [glossary.target]);
+    const factory = await deploy("FixedRateBondFactory",
+        [registry.target, payment.target, token.target, schemas.target], { libraries });
+
+    const termsText = '<FixedRateBond demo="true"/>';
     const termsResource = await resource(await factory.productTermsTemplateResourceType(), "application/xml", termsText);
     for (const client of [issuer, buyer]) {
         await clients.registerClient({ client: client.address, lei: "00000000000000000098", bic: "DEMOXXXX" });
@@ -96,9 +107,19 @@ export async function deployFixedRateBondDemo() {
         { startDate: DEMO_DATES.firstCoupon, endDate: DEMO_DATES.maturity,
             paymentDate: DEMO_DATES.maturity, referenceStartDate: DEMO_DATES.firstCoupon }
     ];
-    const requestedTerms = { ...terms, issuePrice: 980_000n };
-    const requestedPayload = encodeBondPayload(requestedTerms, couponPeriods);
-    const payload = encodeBondPayload(terms, couponPeriods);
+    const requestedTerms = {
+        initialAggregateAmount: terms.initialAggregateAmount,
+        maturityDate: terms.maturityDate,
+        settlementDate: terms.settlementDate,
+        interestRate: terms.interestRate,
+        couponsPerYear: BigInt(terms.couponsPerYear),
+        issuePrice: 980_000n
+    };
+    const requestSchema = JSON.parse(await schemas.tradeRequestSchema());
+    const deploymentSchema = JSON.parse(await schemas.deploymentSchema());
+    const abi = AbiCoder.defaultAbiCoder();
+    const requestedPayload = abi.encode(requestSchema.abiInputs, [requestedTerms]);
+    const payload = abi.encode(deploymentSchema.abiInputs, [{ terms, couponPeriods }]);
     const definitionVersion = (await registry.getProductDefinition(definitionId)).version;
     const requested = await eventArgs(await buyerDesk.sendTradeRequest(
         issuerDesk.target, definitionId, definitionVersion, requestedPayload), issuerDesk, "TradeRequested");
@@ -108,7 +129,6 @@ export async function deployFixedRateBondDemo() {
 
     const documentationText = "Coupons and principal are payable in the cash asset specified by this bond.";
     const documentation = await resource(keccak256(toUtf8Bytes("demo:legal-documentation")), "text/plain", documentationText);
-    const abi = AbiCoder.defaultAbiCoder();
     function agreementHash(documentationHash, productAddress = bond.target) {
         const payloadHash = keccak256(abi.encode(["address", "address", TERMS_TYPE, PERIOD_TYPE + "[]"],
             [productAddress, issuer.address, terms, couponPeriods]));
@@ -136,6 +156,6 @@ export async function deployFixedRateBondDemo() {
         await bond.connect(buyer).confirmTrade(inception.tradeId, ...offer);
     }
     return { ethers, operator, issuer, buyer, outsider, clients, registry, cash, token, payment,
-        factory, bondLib, bond, issuerDesk, terms, couponPeriods, definitionId, definitionVersion, requestId: requested.tradeRequestId,
+        factory, schemas, libraries, glossary, indications, bond, issuerDesk, buyerDesk, terms, couponPeriods, definitionId, definitionVersion, requestId: requested.tradeRequestId,
         termsResource, documentation, documentationText, agreementHash, offeredTermsHash, agree, tradeArguments, payload, requestedTerms };
 }

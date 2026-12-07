@@ -55,10 +55,10 @@ interface IProductDefinitionRegistry {
      * @notice Complete product definition record.
      * @param status Current lifecycle status.
      * @param publishedAt Timestamp of initial publication.
-     * @param updatedAt Timestamp of the latest component, lifecycle or indication-assignment update.
+     * @param updatedAt Timestamp of the latest component or lifecycle update.
      * @param name Human-readable name and uniqueness key.
      * @param partId State-part id used for rendering.
-     * @param version Anchored-component revision; lifecycle and indication-assignment updates do not change it.
+     * @param version Anchored-component revision; lifecycle changes do not change it.
      * @param productDefinition Currently anchored components.
      */
     struct ProductDefinitionView {
