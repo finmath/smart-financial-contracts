@@ -3,26 +3,77 @@ title Secondary sale of bond units carrying coupon C
 hide footbox
 skinparam sequenceBoxBorderColor #AEB3BB
 
+actor "Bond buyer" as Buyer
+actor "Bond seller" as Seller
 box "Bond smart contract" #F5F5F5
-    participant "Trade DvP\nERC-6123\n---\n:ISDCTrade" as Trade
-    participant "Coupon DvP\nERC-7573\n---\n:ILockingContract" as Coupon
+    participant "Trade DvP (ERC-6123)\n----\n:ISDCTrade" as Trade
+    participant "Coupon DvP (ERC-7573)\n----\n:ILockingContract" as Coupon
 end box
+actor "Issuer\n(coupon payer)" as Issuer
 
-[-> Trade : inceptTrade\nUnits, coupon set, dirty amount
-Trade -> Coupon : Check all listed coupons are attached and available
+Buyer -> Trade : inceptTrade\nUnits, coupon set, dirty amount
+activate Trade
+Trade -> Coupon : Check listed coupons
+deactivate Trade
+activate Coupon
+Coupon --> Trade : Attached and available
+deactivate Coupon
+activate Trade
+Trade --> Buyer : Proposal open
+deactivate Trade
 
 alt Trade confirms first
-    [-> Trade : confirmTrade
+    Seller -> Trade : confirmTrade
+    activate Trade
     Trade -> Coupon : Recheck all listed entitlements
-    Trade -> Trade : Exchange units and coupon rights\nfor the dirty amount atomically
-    Coupon <-] : inceptTransfer\nLock C for discharge
-    Coupon <-] : confirmTransfer
-    Coupon -> Coupon : Pay the buyer for these units\nand discharge C atomically
+    deactivate Trade
+    activate Coupon
+    Coupon --> Trade : Still available
+    deactivate Coupon
+    activate Trade
+    Trade -> Trade : Atomically deliver units and coupon rights\nto buyer against dirty amount paid to seller
+    Trade --> Seller : Trade settled
+    deactivate Trade
+    note over Coupon
+    Asset transferred. Payments for included coupons
+    go to the new owner.
+    end note
+    Issuer -> Coupon : inceptTransfer\nLock C for discharge
+    activate Coupon
+    Coupon --> Issuer : C locked for buyer
+    deactivate Coupon
+    Buyer -> Coupon : confirmTransfer
+    activate Coupon
+    Coupon -> Coupon : Verify payment instruction\nfor C and its holder
+    Coupon -> Buyer : Pay coupon against discharge of C
+    deactivate Coupon
+    note over Trade, Coupon
+    If inceptTrade excludes C, the seller receives C
+    and the buyer receives all later coupons on these units.
+    end note
 else Coupon C is locked first
-    Coupon <-] : inceptTransfer\nLock C for discharge
+    Issuer -> Coupon : inceptTransfer\nLock C for discharge
+    activate Coupon
     Coupon -> Trade : cancelTrade for each open trade\nthat includes the locked entitlement
-    Coupon <-] : confirmTransfer
-    Coupon -> Coupon : Pay the seller for these units\nand discharge C atomically
-    [-> Trade : inceptTrade\nRemaining coupons, new dirty amount
+    deactivate Coupon
+    activate Trade
+    Trade --> Coupon : Affected trades canceled
+    deactivate Trade
+    activate Coupon
+    note over Coupon
+    Coupon C goes to the original owner.
+    The proposed asset transfer is canceled.
+    end note
+    Coupon --> Issuer : C locked for seller
+    deactivate Coupon
+    Seller -> Coupon : confirmTransfer
+    activate Coupon
+    Coupon -> Coupon : Verify payment instruction\nfor C and its holder
+    Coupon -> Seller : Pay coupon against discharge of C
+    deactivate Coupon
+    Buyer -> Trade : inceptTrade\nRemaining coupons, new dirty amount
+    activate Trade
+    Trade --> Buyer : New proposal open
+    deactivate Trade
 end
 @enduml

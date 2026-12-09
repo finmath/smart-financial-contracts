@@ -7,23 +7,28 @@
 \graphicspath{{doc/secondary-market-dvp/}}
 \usepackage[aboveskip=8pt,belowskip=0pt,margin=10pt,labelfont=bf,format=plain]{caption}
 \usepackage{scrlayer-scrpage}
+\newcommand{\paperkeywords}{delivery versus payment (DvP), discharge versus payment,
+  tokenized bonds, coupon entitlements, secondary-market settlement, smart contracts,
+  ERC-6123, ERC-7573}
 \usepackage[pdfversion=1.7,colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,
-  pdftitle={Secondary-market DvP for a coupon-bearing asset}]{hyperref}
+  pdftitle={A short note on secondary-market DvP for a coupon-bearing asset},
+  pdfauthor={Christian P. Fries},pdfkeywords={\paperkeywords}]{hyperref}
 
 \setkomafont{disposition}{\normalfont\usefont{T1}{phv}{m}{n}\selectfont}
 \setkomafont{pageheadfoot}{\normalfont}
 \clearpairofpagestyles
 \ihead{Secondary-market DvP for a coupon-bearing asset}
+\ohead{C.~Fries}
 \cfoot*{\pagemark}
 \pagestyle{scrheadings}
 
-\title{Secondary-market DvP\\for a coupon-bearing asset}
-\author{}
-\date{}
+\title{A short note on secondary-market DvP\\for a coupon-bearing asset}
+\author{Christian P.~Fries}
+\date{December 6, 2026}
 
 \begin{document}
 \maketitle
-\vspace{-4.5em}
+\vspace{-2em}
 
 \subsubsection*{Abstract}
 \begin{small}
@@ -39,7 +44,13 @@ included in the buyer's price.
 
 A smart contract can resolve this race condition by linking trade settlement
 and coupon discharge.
+
+\smallskip
+\noindent\textit{Keywords}\quad \paperkeywords\par
+\noindent\textit{JEL classification}\quad E42, G23\par
 \end{small}
+
+\tableofcontents
 
 \section{Introduction}
 
@@ -54,6 +65,8 @@ settle the cash leg of a bond issuance in central bank money~\cite{pilot-2}.
 For coupons, Fries, Kohl-Landgraf and Prandtl describe how the bond contract
 uses evidence of successful payment to discharge the holder's claim~\cite{settlement-connectors}.
 
+\newpage
+
 \section{Coupling asset transfer and coupon discharge}
 
 \subsection{Trade inception}
@@ -65,7 +78,8 @@ proposal only if the units still carry every listed entitlement and each is
 available for discharge. Ownership stays with the seller until settlement.
 
 \subsection{Settlement order}
-Figure~\ref{fig:sequence} shows the two possible orderings.
+Figure~\ref{fig:sequence} shows the two possible orderings for a sale that
+includes the current coupon \(C\).
 
 \paragraph{If the trade confirms first.}
 At \texttt{confirmTrade}, the contract rechecks the entitlements. If all
@@ -75,6 +89,14 @@ When a coupon falls due, ERC-7573 \texttt{inceptTransfer} requests payment
 and the bond contract locks the entitlement for discharge. At
 \texttt{confirmTransfer}, successful coupon settlement pays the holder
 (now the buyer for these units) and discharges the claim atomically.
+
+\paragraph{Remark (sale excluding the current coupon).}
+The parties may explicitly exclude \(C\) in the \texttt{inceptTrade} data
+and agree a price for the units with only the later coupons attached.
+In this variant, \texttt{confirmTrade} would record the seller's claim to
+\(C\) separately and transfer the units and all subsequent coupon rights
+to the buyer in the same DvP. The issuer would then pay \(C\) to the seller,
+even though the buyer now holds the units.
 
 \paragraph{If a listed coupon is locked first.}
 If \texttt{inceptTransfer} arrives while the trade is open, the bond contract
@@ -88,8 +110,8 @@ parties must open a new trade for the remaining coupons at a new dirty amount.
 \begin{figure}[ht]
   \centering
   \includegraphics[width=0.96\linewidth]{coupon-bearing-asset-sequence.pdf}
-  \caption{Coupon entitlement on the traded units depends on whether trade
-    confirmation or the coupon lock occurs first.}
+  \caption{When the sale includes coupon \(C\), the order of trade confirmation
+    and coupon locking determines who receives \(C\) on the traded units.}
   \label{fig:sequence}
 \end{figure}
 
