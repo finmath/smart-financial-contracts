@@ -77,13 +77,15 @@ jobs:
           if-no-files-found: ignore
       - name: Check generated XML template
         run: python3 scripts/generate-xml-template.py --check
-      - name: Set up Java for the XML renderer
+      - name: Set up Java for the demo and XML renderer
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '21'
           check-latest: true
           cache: maven
+      - name: Test the Java FX Spot Trade demo
+        run: mvn -B -f demo/pom.xml test
       - name: Test ERC-8100 XML rendering
         run: mvn -B -f test/xml/pom.xml test
 
