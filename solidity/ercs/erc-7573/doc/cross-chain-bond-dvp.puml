@@ -1,0 +1,146 @@
+@startuml
+' Default: one continuous SVG. Define PAGED for the three sheets of the PDF.
+' Sources: https://ssrn.com/abstract=7534098 (Fig. 1), https://eips.ethereum.org/EIPS/eip-7573
+title Cross-chain bond sale with participant-operated settlement connectors
+footer Connector architecture adapted from Fries, Kohl-Landgraf and Prandtl (SSRN 7534098, Fig. 1). Contract calls follow ERC-7573.
+hide footbox
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam maxMessageSize 210
+skinparam sequenceMessageAlign left
+skinparam sequenceGroupBorderColor #75808B
+skinparam sequenceLifeLineBorderColor #89929C
+skinparam noteBackgroundColor #FFFFFF
+skinparam noteBorderColor #B7C2C8
+skinparam boxBorderColor #BCC6CC
+skinparam sequenceArrowColor #263D4D
+skinparam sequenceParticipantBackgroundColor white
+skinparam sequenceParticipantBorderColor #566B77
+autonumber "<b>[00]</b>"
+
+actor "B\nSeller" as B
+actor "A\nIssuer" as A
+actor "C\nBuyer" as C
+box "Chain Y" #F1F4F7
+participant "Bond on Y\nILockingContract" as Y
+end box
+box "Chain X" #EBF2F7
+participant "Bond on X\nILockingContract" as X
+participant "Q · Settlement contract\nIDecryptionContract" as Q
+participant "B's payee proxy\nIKeyDecryptionOracle" as OB
+participant "C's payer proxy\nIKeyDecryptionOracle" as OC
+end box
+box "Off-chain" #F6F4EF
+participant "B's settlement\nconnector" as BC
+participant "C's settlement\nconnector" as CC
+participant "P · External\ncash system" as P
+end box
+
+== Prepare one cash instruction and both bond legs ==
+note over B, Q
+  T binds the bond issue, q units and coupon rights, both chain and contract IDs,
+  cash amount m, currency and accounts. T fixes C as finalizer and the leg set (x, y, p).
+  R is A's retirement-only address on X. On Y, A commits a one-use right to mint q units to C.
+end note
+
+group Receiver-side inception
+  B -> Q : inceptTransfer(p, m, C, B, T, 0)
+  Q -> OB : requestGenerateEncryptedHashedKeys(\np, Q, Q, T, [success, failure])
+  OB --> BC : EncryptedHashedKeysGenerationRequested
+  BC -> P : Create the instruction with B's credentials
+  P --> BC : External ID, execution and cancellation commitments
+  BC -> OB : fulfillEncryptedHashedKeysGeneration(g, keys, Q, T)
+  OB -> Q : onEncryptedHashedKeysGenerated(g, keys, Q, T)
+  note over Q, P
+    Q implements IDecryptionContractWithKeyGeneration and IKeyDecryptionOracleCallback.
+    B's connector records the external ID for p. Q freezes the role-tagged E(S), E(F), H(S) and H(F).
+    The zero callback selects event-based continuation. Each bond authenticates the same commitments.
+  end note
+end
+
+group Bond locks with explicit, authenticated key material
+  B -> X : inceptTransfer(x, q, B, R, T, H(F), E(F))
+  A -> X : confirmTransfer(x, q, B, R, T, H(S), E(S))
+  X --> A : TokenLocked(x)
+  A -> Y : inceptTransfer(y, q, A, C, T, H(F), E(F))
+  C -> Y : confirmTransfer(y, q, A, C, T, H(S), E(S))
+  Y --> C : TokenLocked(y)
+  note over C, Q
+    A acts for R and waits for the final X lock before committing the Y mint right.
+    X and Y authenticate Q's final commitments for T. While locked, X cannot be transferred
+    or exercised. Y has no bond rights until delivery. Y verifies finalized X evidence.
+  end note
+end
+
+!ifdef PAGED
+newpage
+!endif
+== Verify the instruction, authorize cash and request execution ==
+group Independent payer-side verification
+  C -> Q : Request verification of the agreed payment (application call)
+  Q -> OC : requestVerifyEncryptedKeys(p, refs, Q)
+  OC --> CC : EncryptedKeysVerificationRequested
+  CC -> P : Read the same instruction with C's credentials
+  P --> CC : Payer, payee, amount, currency and both outcome commitments
+  CC -> OC : fulfillEncryptedKeysVerification(v, true, keys, Q, T)
+  OC -> Q : onEncryptedKeysVerificationCompleted(v, true, keys, Q, T)
+  note over Q, P
+    C's connector independently verifies both role-tagged entries in refs against P's instruction.
+    Q accepts only the matching batch for its pending request v. Each proxy assigns its own request IDs.
+  end note
+end
+
+opt Both locks are final, verification succeeds and C chooses to pay
+  C -> Q : Provide final lock evidence for x and y (application integration)
+  Q -> Q : Check X locally and verify authenticated Y finality\nfor both frozen leg contexts and commitments
+  C -> Q : confirmTransfer(p, m, C, B, T, 0, E(S), E(F))
+  C -> Q : transferAndDecrypt(p)
+  Q -> OC : requestDecrypt(p, E(S), Q, T)
+  OC --> CC : DecryptionRequested
+  CC -> P : After final authorization, pay B from C on the recorded external ID
+  note over Q, P
+    Every route that can execute this instruction must enforce the same authorization gate.
+    C's connector waits for final confirmation on X. An uncertain reply triggers a read of the same ID.
+  end note
+end
+
+!ifdef PAGED
+newpage
+!endif
+== Publish one terminal key and apply it on each chain ==
+alt #ECF7EF The payment from C to B is final
+  P --> CC : Final settlement and execution key S
+  CC -> OC : fulfillDecryption(e, S)
+  OC -> Q : onKeyReleased(e, S)
+  Q --> C : TransferKeyReleased after Q checks H(S)
+  C -> X : transferWithKey(x, S)  ·  retire B's escrowed units at R
+  C -> Y : transferWithKey(y, S)  ·  exercise the mint right and deliver q units to C
+else #FCF0EF Cancel before execution, or reconcile definitive nonpayment
+  alt B requests cancellation after cash inception and before execution was requested
+    B -> Q : cancelAndDecrypt(p, m, C, B, T, 0, E(S), E(F))
+  else P confirms definitive failure of the attempted payment
+    P --> CC : Final nonpayment for this external ID
+    CC -> OC : fulfillDecryption(e, empty bytes)
+    OC -> Q : onKeyDenied(e)
+  end
+  note over Q, P
+    B can request cancellation even if preparation stopped after the first lock.
+    Only P's definitive closure of the instruction permits release of F.
+  end note
+  Q -> OB : requestDecrypt(p, E(F), Q, T)
+  OB --> BC : DecryptionRequested
+  BC -> P : Cancel if eligible, or read the terminal status of the recorded instruction
+  P --> BC : Final nonpayment and cancellation key F
+  BC -> OB : fulfillDecryption(f, F)
+  OB -> Q : onKeyReleased(f, F)
+  Q --> B : TransferKeyReleased after Q checks H(F)
+  B -> X : transferWithKey(x, F)  ·  return any locked units to B
+  B -> Y : transferWithKey(y, F)  ·  void any locked mint right
+else #F5F5F5 The external outcome is pending or uncertain
+  note over X, P : Keep confirmed locks. Reconcile the original instruction until its outcome is final.
+end
+note over B, Q
+  Each bond verifies its stored hash and applies the outcome once. Any observer can retry either
+  transferWithKey call with the published key. Relay order has no effect on the cash instruction.
+end note
+@enduml
