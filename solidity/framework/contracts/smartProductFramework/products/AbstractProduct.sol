@@ -16,7 +16,7 @@ import {CommonDeploymentParams} from "../productFactories/ProductDeploymentTypes
  *      with or without preceding trade requests.
  *
  * @dev This base fixes the XML envelope for every deployed product. Concrete
- *      products supply only their type name and schema version via _productType().
+ *      products supply their type and the XML profile of their terms template.
  *      String construction stays in the linked ProductLib to keep factory code small.
  *
  * @author Raphael Prandtl
@@ -106,10 +106,15 @@ abstract contract AbstractProduct is IProduct, IXMLRepresentableState {
     // ------------------------------ XML View ------------------------------ */
 
     /// @inheritdoc IXMLRepresentableState
-    function stateXmlTemplate() external view override returns (string memory) {
+    function stateXmlTemplate() public view virtual override returns (string memory) {
         (string memory name, string memory version) = _productType();
-        return ProductLib.productStateXml(productTermsTemplate, legalDocumentation, legalDocumentationHash, name, version);
+        return ProductLib.productStateXmlWithProfile(
+            productTermsTemplate, legalDocumentation, legalDocumentationHash, name, version, _termsProfile()
+        );
     }
+
+    /// @dev Names the document referenced by the envelope's ProductTermsTemplate element.
+    function _termsProfile() internal pure virtual returns (ProductLib.TermsProfile memory);
 
     /// @dev Product-type schema identity; independent of a registry's productDefinitionVersion.
     function _productType() internal pure virtual returns (string memory name, string memory version);

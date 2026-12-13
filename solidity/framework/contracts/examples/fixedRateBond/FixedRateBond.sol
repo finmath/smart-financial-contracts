@@ -716,6 +716,11 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
     // ------------------------------ XML View ------------------------------ */
 
     /// @inheritdoc AbstractProduct
+    function _termsProfile() internal pure override returns (ProductLib.TermsProfile memory) {
+        return ProductLib.icmaBondTermsProfile();
+    }
+
+    /// @inheritdoc AbstractProduct
     function _productType() internal pure override returns (string memory name, string memory version) {
         return ("FixedRateBond", "1.0.0");
     }
