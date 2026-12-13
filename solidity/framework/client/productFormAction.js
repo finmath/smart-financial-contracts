@@ -1,10 +1,7 @@
-import { Contract, ZeroAddress, getAddress } from "ethers";
+import { getAddress } from "ethers";
 
 const definitionStatuses = ["Unknown", "Active", "Suspended", "Retired", "Archived"];
 const requestStatuses = ["Unknown", "Active", "Fulfilled", "Withdrawn", "Rejected", "Expired"];
-const participantAbi = ["function isEligibleParticipant(address, bytes32) view returns (bool)"];
-const directoryAbi = ["function tradingContractOf(address) view returns (address)"];
-
 function check(allowed, reason) {
     return { status: allowed ? "available" : "blocked", reason };
 }
@@ -23,7 +20,7 @@ function requestCheck(state, definitionId, version) {
 
 /** Availability of the desk/registry action for participant principals at the form's block. */
 export async function resolveProductAction({
-    registry, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, provider, at
+    participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, requesterHasProgram, at
 }) {
     const newRequest = kind === "tradeRequest";
     const existing = requestId != null;
@@ -39,28 +36,19 @@ export async function resolveProductAction({
     const issuer = deskParticipant ?? (newRequest ? null : actor);
     const requester = newRequest ? actor :
         requestState?.productDefinitionId === definitionId.toLowerCase() ? requestState.requester : null;
-    const requireDesk = newRequest ? requester : (deskParticipant == null ? issuer : null);
-    const [participantRegistryAddress, directoryAddress] = await Promise.all([
-        issuer || requester ? registry.participantRegistryAddress(at) : null,
-        requireDesk ? registry.tradingContractFactory(at) : null
-    ]);
-    const participants = participantRegistryAddress && new Contract(participantRegistryAddress, participantAbi, provider);
-    const directory = directoryAddress && new Contract(directoryAddress, directoryAbi, provider);
+    if (programSelection) checks.program = programSelection;
 
-    async function participant(role, address, needsDesk) {
+    async function participant(role, address) {
         if (!address) return { status: "unchecked", address: null, reason: `The ${role} participant is unspecified.` };
-        const [eligible, desk] = await Promise.all([
-            participants.isEligibleParticipant(address, definitionId, at),
-            needsDesk ? directory.tradingContractOf(address, at) : null
-        ]);
+        const eligible = await participants.isEligibleParticipant(address, definitionId, at);
         if (!eligible) return { address, ...check(false, `The ${role} is not eligible for this definition.`) };
-        if (desk === ZeroAddress) return { address, ...check(false, `The ${role} has no registered trading desk.`) };
+        if (role === "requester" && !requesterHasProgram) return { address, ...check(false, "The requester has no registered trading desk.") };
         return { address, ...check(true, `The ${role} is eligible for this definition.`) };
     }
 
     const [providerCheck, requesterCheck] = await Promise.all([
-        participant("provider", issuer, !newRequest && deskParticipant == null),
-        newRequest || existing ? participant("requester", requester, newRequest) : null
+        participant("provider", issuer),
+        newRequest || existing ? participant("requester", requester) : null
     ]);
     checks.provider = providerCheck;
     if (requesterCheck) checks.requester = requesterCheck;

@@ -106,6 +106,28 @@ interface IParticipantRegistry {
      */
     event ParticipantStatusChanged(address indexed participant, ParticipantStatus oldStatus, ParticipantStatus newStatus);
 
+    event ProgramCreated(address indexed participant, address indexed program, address indexed productRegistry);
+    event ProgramStatusChanged(address indexed program, bool active);
+
+    error ParticipantNotActive(address participant);
+    error InvalidProductRegistry(address productRegistry);
+    error NotProgramController(address program);
+
+    /// @notice An active participant creates and registers a program for the given product catalog.
+    function createProgram(address productRegistry) external returns (address program);
+
+    /// @notice The controlling participant can deactivate its program or reactivate it while active.
+    function setProgramActive(address program, bool active) external;
+
+    /// @notice Lists the participant's enabled programs across all its catalogs.
+    function activeProgramsOf(address participant) external view returns (address[] memory);
+
+    /// @notice Returns the controlling participant, including for a deactivated program.
+    function participantOfProgram(address program) external view returns (address);
+
+    /// @notice Checks program registration, enabled status and catalog. Participant eligibility is checked separately.
+    function isActiveProgram(address program, address productRegistry) external view returns (bool);
+
     // ------------------------------ Participant Lifecycle Management ------------------------------ */
 
     /// @notice Owner registers a Pending participant and proposes its initial identity data.

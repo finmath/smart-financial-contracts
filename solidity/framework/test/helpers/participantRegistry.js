@@ -14,3 +14,10 @@ export async function confirmReviewedParticipantData(registry, participant, expe
     expect(pending.dataHash).to.equal(expectedHash);
     await (await registry.connect(participant).confirmParticipantData(pending.revision, expectedHash)).wait();
 }
+
+export async function createProgram(ethers, registry, participant, catalog) {
+    const tx = await registry.connect(participant).createProgram(catalog.target);
+    const receipt = await tx.wait();
+    const event = receipt.logs.find(log => log.address === registry.target && log.fragment?.name === "ProgramCreated");
+    return ethers.getContractAt("TradeableProductProgram", event.args.program, participant);
+}

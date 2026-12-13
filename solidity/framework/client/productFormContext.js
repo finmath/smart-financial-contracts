@@ -34,14 +34,33 @@ async function loadGlossary(schema, provider, at) {
     return toUtf8String(content);
 }
 
-async function registeredDesk(registry, recipientDesk, provider, at) {
-    const directory = new Contract(await registry.tradingContractFactory(at),
-        ["function participantOf(address) view returns (address)"], provider);
-    const deskAddress = getAddress(recipientDesk);
-    const deskParticipant = await directory.participantOf(deskAddress, at);
-    if (deskParticipant === ZeroAddress) {
-        throw new Error("The recipient desk is not registered with this product registry");
+const participantRegistryAbi = [
+    "function participantOfProgram(address) view returns (address)",
+    "function isActiveProgram(address,address) view returns (bool)",
+    "function activeProgramsOf(address) view returns (address[])",
+    "function isEligibleParticipant(address,bytes32) view returns (bool)"
+];
+
+async function programsForCatalog(participants, owner, catalog, at) {
+    const programs = await participants.activeProgramsOf(owner, at);
+    const matches = await Promise.all(programs.map(program => participants.isActiveProgram(program, catalog, at)));
+    return programs.filter((_, i) => matches[i]);
+}
+
+async function resolveDesk(participants, catalog, recipientDesk, issuer, provider, at) {
+    let deskAddress = recipientDesk;
+    if (deskAddress == null && issuer != null) {
+        const programs = await programsForCatalog(participants, issuer, catalog, at);
+        if (programs.length === 0) return { selection: { status: "blocked", reason: "The provider has no active program for this catalog." } };
+        if (programs.length > 1) return { selection: { status: "unchecked", reason: "Select one of the provider's active programs." } };
+        [deskAddress] = programs;
     }
+    if (deskAddress == null) return {};
+    deskAddress = getAddress(deskAddress);
+    if (!await participants.isActiveProgram(deskAddress, catalog, at)) {
+        throw new Error("The recipient desk is not registered and active for this product registry");
+    }
+    const deskParticipant = await participants.participantOfProgram(deskAddress, at);
     return { desk: new Contract(deskAddress, deskAbi, provider), deskParticipant };
 }
 
@@ -94,9 +113,11 @@ export async function loadProductFormContext({ registry, definitionId, kind, rec
         throw error;
     }
     const schemas = new Contract(schemaProviderAddress, schemasAbi, provider);
-    const [json, { desk, deskParticipant }] = await Promise.all([
+    const participants = new Contract(await registry.participantRegistryAddress(at), participantRegistryAbi, provider);
+    const catalog = await registry.getAddress();
+    const [json, { desk, deskParticipant, selection: programSelection }] = await Promise.all([
         kind === "deployment" ? schemas.deploymentSchema(at) : schemas.tradeRequestSchema(at),
-        recipientDesk == null ? {} : registeredDesk(registry, recipientDesk, provider, at)
+        resolveDesk(participants, catalog, recipientDesk, kind === "deployment" ? actingParticipant : null, provider, at)
     ]);
     const schema = JSON.parse(json);
     if (schema.schemaVersion !== 1) throw new Error("Unsupported product form schema version");
@@ -106,9 +127,11 @@ export async function loadProductFormContext({ registry, definitionId, kind, rec
     ]);
     const matchesDefinition = requestState?.productDefinitionId === definitionId.toLowerCase() &&
         requestState.productDefinitionVersion === definition.version;
+    const requesterHasProgram = kind === "tradeRequest" && actingParticipant != null
+        ? (await programsForCatalog(participants, actingParticipant, catalog, at)).length > 0 : true;
     const [request, { definitionStatus, action }] = await Promise.all([
         matchesDefinition ? decodeRequest(requestState, schemas, at) : undefined,
-        resolveProductAction({ registry, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, provider, at })
+        resolveProductAction({ participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, requesterHasProgram, at })
     ]);
     const nominalField = schema.quoteContext?.requestNominal;
     const storedNominal = request?.payload[nominalField?.field];

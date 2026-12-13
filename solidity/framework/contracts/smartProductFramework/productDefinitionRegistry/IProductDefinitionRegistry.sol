@@ -126,7 +126,7 @@ interface IProductDefinitionRegistry {
     function setProductDefinitionStatus(bytes32 productDefinitionId, ProductDefinitionStatus newStatus) external;
 
     /// @notice Issues and registers an instance of the selected definition revision.
-    /// @dev Only the provider's registered trading contract may initiate issuance.
+    /// @dev Only the provider's active program for this catalog may initiate issuance.
     ///      The product handles agreement between the trading parties after deployment.
     function issueProduct(
         bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
@@ -139,9 +139,6 @@ interface IProductDefinitionRegistry {
 
     /// @notice Returns the participant registry of the product definition registry.
     function participantRegistryAddress() external view returns (address participantRegistryAddress);
-
-    /// @notice Factory for the party trading contracts authorized to initiate issuance.
-    function tradingContractFactory() external view returns (address);
 
     /// @notice Returns the complete record of a product definition.
     function getProductDefinition(bytes32 productDefinitionId) external view returns (ProductDefinitionView memory);

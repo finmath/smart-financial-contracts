@@ -13,7 +13,6 @@ import {LibString} from "solady/src/utils/LibString.sol";
 
 import {IProductDefinitionRegistry} from "./IProductDefinitionRegistry.sol";
 import {IProductFactory} from "../productFactories/IProductFactory.sol";
-import {TradingContractFactory} from "../trading/TradingContractFactory.sol";
 import {IParticipantRegistry} from "../participantRegistry/IParticipantRegistry.sol";
 import {CommonDeploymentParams, ProductDeploymentParams} from "../productFactories/ProductDeploymentTypes.sol";
 
@@ -74,8 +73,8 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     /// @notice The caller must be the current owner of the participant registry.
     error UnauthorizedRegistryOwner(address caller);
 
-    /// @notice Issuance is restricted to trading contracts created for this registry.
-    error UnrecognizedTradingContract(address caller);
+    /// @notice Issuance is restricted to active programs registered for this catalog.
+    error UnrecognizedProgram(address caller);
 
     /// @notice The caller selected a different revision of the definition.
     error ProductDefinitionVersionMismatch(bytes32 productDefinitionId, uint256 expectedVersion, uint256 currentVersion);
@@ -116,9 +115,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     /// @notice Participant registry used for eligibility checks.
     address public immutable override participantRegistryAddress;
 
-    /// @inheritdoc IProductDefinitionRegistry
-    address public immutable override tradingContractFactory;
-
     /// @notice Maps a product definition id to its storage.
     mapping(bytes32 => ProductDefinitionStorage) internal _productDefinitionsById;
 
@@ -134,7 +130,6 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         _validateContractAddress(participantRegistryAddress_, "participantRegistry");
         if (Ownable(participantRegistryAddress_).owner() == address(0)) revert ZeroAddress("participantRegistry.owner");
         participantRegistryAddress = participantRegistryAddress_;
-        tradingContractFactory = address(new TradingContractFactory(address(this), participantRegistryAddress_));
     }
 
     /// @inheritdoc IProductDefinitionRegistry
@@ -257,9 +252,10 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     function issueProduct(
         bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external override nonReentrant returns (address product) {
-        address provider = TradingContractFactory(tradingContractFactory).participantOf(msg.sender);
-        if (provider == address(0)) revert UnrecognizedTradingContract(msg.sender);
-        if (!IParticipantRegistry(participantRegistryAddress).isEligibleParticipant(provider, productDefinitionId)) {
+        IParticipantRegistry directory = IParticipantRegistry(participantRegistryAddress);
+        if (!directory.isActiveProgram(msg.sender, address(this))) revert UnrecognizedProgram(msg.sender);
+        address provider = directory.participantOfProgram(msg.sender);
+        if (!directory.isEligibleParticipant(provider, productDefinitionId)) {
             revert ParticipantNotEligible(provider, productDefinitionId);
         }
 

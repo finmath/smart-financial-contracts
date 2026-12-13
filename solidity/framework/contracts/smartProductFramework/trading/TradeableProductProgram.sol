@@ -9,11 +9,6 @@ import {IProductDefinitionRegistry} from "../productDefinitionRegistry/IProductD
 import {IProductFactory} from "../productFactories/IProductFactory.sol";
 import {IProductIndication} from "../productIndications/IProductIndication.sol";
 
-interface ITradingContractDirectory {
-    function tradingContractOf(address participant) external view returns (address);
-    function participantOf(address tradingContract) external view returns (address);
-}
-
 /// @notice One participant's address for publishing indications and exchanging non-binding product requests.
 /// @dev The recipient stores the request. Issuance registers a product; both parties agree on its terms in the product.
 contract TradeableProductProgram is ReentrancyGuard {
@@ -40,7 +35,6 @@ contract TradeableProductProgram is ReentrancyGuard {
     }
 
     address public immutable participant;
-    ITradingContractDirectory public immutable tradingContractFactory;
     IProductDefinitionRegistry public immutable productRegistry;
     IParticipantRegistry public immutable participantRegistry;
     mapping(address operator => bool) public isOperator;
@@ -59,7 +53,7 @@ contract TradeableProductProgram is ReentrancyGuard {
     event TradeRequestFulfilled(bytes32 indexed tradeRequestId, address indexed product);
 
     error NotParticipant(address caller);
-    error UnknownTradingContract(address caller);
+    error UnknownProgram(address caller);
     error ParticipantNotEligible(address participant, bytes32 productDefinitionId);
     error NotRequester(address caller);
     error SelfRequest();
@@ -76,7 +70,6 @@ contract TradeableProductProgram is ReentrancyGuard {
         participant = participant_;
         productRegistry = IProductDefinitionRegistry(productRegistry_);
         participantRegistry = participantRegistry_;
-        tradingContractFactory = ITradingContractDirectory(msg.sender);
     }
 
     modifier onlyTrader() {
@@ -138,17 +131,18 @@ contract TradeableProductProgram is ReentrancyGuard {
         partId = IProductIndication(productIndication).partIdForIndication(indicationId);
     }
 
-    /// @notice Send a request from this participant's address to another participant's trading contract.
+    /// @notice Send a request from this participant's address to another participant's program.
     function sendTradeRequest(
         address recipientDesk, bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external onlyTrader returns (bytes32 tradeRequestId) {
         return _recipient(recipientDesk).createTradeRequest(productDefinitionId, expectedVersion, productPayload);
     }
 
-    /// @notice Receive a request directly from a registered participant or from its canonical trading contract.
+    /// @notice Receive a request directly from a registered participant or from one of its active programs.
     function createTradeRequest(bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload)
         external returns (bytes32 tradeRequestId)
     {
+        _requireActiveProgram(address(this));
         address requester = _requester();
         if (requester == participant) revert SelfRequest();
         _requireActiveDefinition(productDefinitionId, expectedVersion);
@@ -169,7 +163,7 @@ contract TradeableProductProgram is ReentrancyGuard {
         emit TradeRequested(productDefinitionId, requester, tradeRequestId);
     }
 
-    /// @notice Withdraw the participant's outbound request through its own trading contract.
+    /// @notice Withdraw the participant's outbound request through its own program.
     function withdrawSentTradeRequest(address recipientDesk, bytes32 tradeRequestId) external onlyTrader {
         _recipient(recipientDesk).withdrawTradeRequest(tradeRequestId);
     }
@@ -238,15 +232,25 @@ contract TradeableProductProgram is ReentrancyGuard {
     }
 
     function _requester() private view returns (address) {
-        address principal = tradingContractFactory.participantOf(msg.sender);
-        if (principal != address(0)) return principal;
-        if (tradingContractFactory.tradingContractOf(msg.sender) == address(0)) revert UnknownTradingContract(msg.sender);
-        return msg.sender;
+        address principal = participantRegistry.participantOfProgram(msg.sender);
+        if (principal != address(0)) {
+            _requireActiveProgram(msg.sender);
+            return principal;
+        }
+        address[] memory programs = participantRegistry.activeProgramsOf(msg.sender);
+        for (uint256 i; i < programs.length; ++i) {
+            if (address(TradeableProductProgram(programs[i]).productRegistry()) == address(productRegistry)) return msg.sender;
+        }
+        revert UnknownProgram(msg.sender);
     }
 
-    function _recipient(address desk) private view returns (TradeableProductProgram) {
-        if (tradingContractFactory.participantOf(desk) == address(0)) revert UnknownTradingContract(desk);
-        return TradeableProductProgram(desk);
+    function _recipient(address program) private view returns (TradeableProductProgram) {
+        _requireActiveProgram(program);
+        return TradeableProductProgram(program);
+    }
+
+    function _requireActiveProgram(address program) private view {
+        if (!participantRegistry.isActiveProgram(program, address(productRegistry))) revert UnknownProgram(program);
     }
 
     function _requireEligible(address party, bytes32 definitionId) private view {

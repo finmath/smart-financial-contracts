@@ -1,11 +1,11 @@
 import hre from "hardhat";
 import { expect } from "chai";
 import { keccak256, toUtf8Bytes, MaxUint256, ZeroAddress, ZeroHash } from "ethers";
-import { confirmReviewedParticipantData } from "./helpers/participantRegistry.js";
+import { confirmReviewedParticipantData, createProgram } from "./helpers/participantRegistry.js";
 
 describe("Product definitions and per-party trading", function () {
     let ethers, owner, alice, bob, carol, participants, registry, factory, terms;
-    let desks, aliceDesk, bobDesk;
+    let aliceDesk, bobDesk;
     const LEI = "00000000000000000098";
     const BIC = "DEMOXXXX";
     const ACTIVE = 1n, SUSPENDED = 2n, RETIRED = 3n;
@@ -15,8 +15,7 @@ describe("Product definitions and per-party trading", function () {
     async function onboard(participant) {
         await participants.registerParticipant({ participant: participant.address, lei: LEI, bic: BIC });
         await confirmReviewedParticipantData(participants, participant, LEI, BIC);
-        await desks.connect(participant).createTradingContract();
-        return ethers.getContractAt("TradeableProductProgram", await desks.tradingContractOf(participant.address), participant);
+        return createProgram(ethers, participants, participant, registry);
     }
 
     async function resource(type, mediaType, text) {
@@ -36,7 +35,6 @@ describe("Product definitions and per-party trading", function () {
         registry = await (await ethers.getContractFactory("ProductDefinitionRegistry"))
             .deploy(participants.target);
         await registry.waitForDeployment();
-        desks = await ethers.getContractAt("TradingContractFactory", await registry.tradingContractFactory());
         const library = await (await ethers.getContractFactory("ProductLib")).deploy();
         await library.waitForDeployment();
         factory = await (await ethers.getContractFactory("RegistryWorkflowFactoryMock", {
@@ -119,16 +117,34 @@ describe("Product definitions and per-party trading", function () {
             .to.deep.equal([ACTIVE, RETIRED]);
     });
 
-    it("creates one addressable trading contract per active participant and follows shared ownership", async function () {
-        expect(aliceDesk.target).not.to.equal(bobDesk.target);
-        expect(await aliceDesk.participant()).to.equal(alice.address);
-        expect(await desks.participantOf(bobDesk.target)).to.equal(bob.address);
-        expect(await desks.tradingContractOf(owner.address)).to.equal(ZeroAddress);
-        await expect(desks.connect(alice).createTradingContract())
-            .to.be.revertedWithCustomError(desks, "TradingContractAlreadyExists");
+    it("lets a participant manage several programs and keeps each program bound to its catalog", async function () {
+        const second = await createProgram(ethers, participants, alice, registry);
+        expect(await participants.activeProgramsOf(alice.address)).to.have.members([aliceDesk.target, second.target]);
+        expect(await participants.activeProgramsOf(owner.address)).to.deep.equal([]);
+        expect(await participants.participantOfProgram(second.target)).to.equal(alice.address);
+        expect(await second.participant()).to.equal(alice.address);
+        const other = await (await ethers.getContractFactory("ProductDefinitionRegistry")).deploy(participants.target);
+        const otherProgram = await createProgram(ethers, participants, alice, other);
+        expect(await participants.isActiveProgram(otherProgram.target, registry.target)).to.equal(false);
+        expect(await participants.isActiveProgram(otherProgram.target, other.target)).to.equal(true);
+        await expect(participants.connect(bob).setProgramActive(second.target, false))
+            .to.be.revertedWithCustomError(participants, "NotProgramController").withArgs(second.target);
+        await participants.connect(alice).setProgramActive(second.target, false);
+        expect(await participants.activeProgramsOf(alice.address)).to.have.members([aliceDesk.target, otherProgram.target]);
+        expect(await participants.isActiveProgram(second.target, registry.target)).to.equal(false);
+        expect(await participants.participantOfProgram(second.target)).to.equal(alice.address);
+        const definition = await publish("Program authorization");
+        await expect(second.issueProduct(definition, 1, "0x")).to.be.revertedWithCustomError(registry, "UnrecognizedProgram");
+        await expect(otherProgram.sendTradeRequest(bobDesk.target, definition, 1, "0x"))
+            .to.be.revertedWithCustomError(otherProgram, "UnknownProgram").withArgs(bobDesk.target);
+        await participants.connect(alice).setProgramActive(second.target, true);
+        expect(await participants.isActiveProgram(second.target, registry.target)).to.equal(true);
+    });
+
+    it("requires an active participant to create a program and follows shared ownership", async function () {
         await participants.registerParticipant({ participant: carol.address, lei: LEI, bic: BIC });
-        await expect(desks.connect(carol).createTradingContract())
-            .to.be.revertedWithCustomError(desks, "ParticipantNotActive");
+        await expect(participants.connect(carol).createProgram(registry.target))
+            .to.be.revertedWithCustomError(participants, "ParticipantNotActive");
 
         const definition = await publish("Shared administration");
         await participants.transferOwnership(carol.address);
@@ -265,9 +281,9 @@ describe("Product definitions and per-party trading", function () {
         const second = await request(bobDesk, carol, definition, 1n, "0xab");
         expect(await registry.isRegisteredProduct(factory.target)).to.equal(false);
         await expect(registry.issueProduct(definition, 1n, "0x"))
-            .to.be.revertedWithCustomError(registry, "UnrecognizedTradingContract").withArgs(owner.address);
+            .to.be.revertedWithCustomError(registry, "UnrecognizedProgram").withArgs(owner.address);
         await expect(registry.connect(bob).issueProduct(definition, 1n, "0x"))
-            .to.be.revertedWithCustomError(registry, "UnrecognizedTradingContract").withArgs(bob.address);
+            .to.be.revertedWithCustomError(registry, "UnrecognizedProgram").withArgs(bob.address);
         await expect(bobDesk.connect(alice).issueProductForRequests([first], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "NotParticipant").withArgs(alice.address);
         await expect(bobDesk.issueProductForRequests([first, first], "0x"))

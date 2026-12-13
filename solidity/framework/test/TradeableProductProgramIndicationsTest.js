@@ -37,13 +37,12 @@ describe("Indications owned by each trading desk", function () {
         await expect(issuerDesk.connect(outsider).setProductIndication(...first)).to.emit(issuerDesk, "ProductIndicationAssigned");
         await buyerDesk.setProductIndication(...second);
 
-        const directory = await ethers.getContractAt("TradingContractFactory", await registry.tradingContractFactory());
-        async function formFor(participant) {
+        async function formFor(program) {
             return loadProductForm({ registry: registry.connect(outsider), definitionId, kind: "tradeRequest", settlementCurrency: "EUR",
-                recipientDesk: await directory.tradingContractOf(participant.address) });
+                recipientDesk: program.target });
         }
-        const firstForm = await formFor(issuer);
-        const secondForm = await formFor(buyer);
+        const firstForm = await formFor(issuerDesk);
+        const secondForm = await formFor(buyerDesk);
         expect(firstForm.schemaProviderAddress).to.equal(secondForm.schemaProviderAddress);
         expect(firstForm.schema).to.deep.equal(secondForm.schema);
         expect(firstForm.quoteSelection.recipientDesk).to.equal(issuerDesk.target);
@@ -52,8 +51,8 @@ describe("Indications owned by each trading desk", function () {
         expect(secondForm.fields.interestRate.value).to.equal("42500");
         await expect(buyerDesk.connect(outsider).clearProductIndication(definitionId)).to.be.revertedWithCustomError(buyerDesk, "NotParticipant");
         await issuerDesk.connect(outsider).clearProductIndication(definitionId);
-        expect((await formFor(issuer)).fields.interestRate.value).to.equal(null);
-        expect((await formFor(buyer)).fields.interestRate.value).to.equal("42500");
+        expect((await formFor(issuerDesk)).fields.interestRate.value).to.equal(null);
+        expect((await formFor(buyerDesk)).fields.interestRate.value).to.equal("42500");
         expect(await registry.stateVersion()).to.equal(revisionBefore);
     });
 

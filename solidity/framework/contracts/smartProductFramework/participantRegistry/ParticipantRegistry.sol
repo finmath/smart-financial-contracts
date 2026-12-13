@@ -2,18 +2,26 @@
 pragma solidity ^0.8.24;
 
 import {IParticipantRegistry} from "./IParticipantRegistry.sol";
+import {IProductDefinitionRegistry} from "../productDefinitionRegistry/IProductDefinitionRegistry.sol";
+import {TradeableProductProgram} from "../trading/TradeableProductProgram.sol";
+import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 
 /**
  * @title ParticipantRegistry
- * @notice Participant-only registry: identity, lifecycle and derived eligibility.
- * @dev Independently deployable, without a product-registry dependency.
+ * @notice Participant identity, lifecycle and directory of participant-controlled programs.
+ * @dev Can be deployed before any product catalog.
  *      Ownership uses OpenZeppelin Ownable2Step.
  *
  * @author Raphael Prandtl
  */
 contract ParticipantRegistry is IParticipantRegistry, Ownable2Step {
+    using EnumerableSet for EnumerableSet.AddressSet;
+
     // ------------------------------ Storage ------------------------------ */
+
+    mapping(address program => address participant) public override participantOfProgram;
+    mapping(address participant => EnumerableSet.AddressSet) private _activePrograms;
 
     /// @dev The same Participant type is used for storage and getParticipant's return value.
     mapping(address => Participant) private _participants;
@@ -28,6 +36,36 @@ contract ParticipantRegistry is IParticipantRegistry, Ownable2Step {
     constructor(address owner_) {
         _transferOwnership(owner_);
     }
+
+    // ------------------------------ Program Directory ------------------------------ */
+
+    function createProgram(address productRegistry) external override returns (address program) {
+        if (_participants[msg.sender].status != ParticipantStatus.Active) revert ParticipantNotActive(msg.sender);
+        if (productRegistry.code.length == 0 || IProductDefinitionRegistry(productRegistry).participantRegistryAddress() != address(this)) {
+            revert InvalidProductRegistry(productRegistry);
+        }
+        program = address(new TradeableProductProgram(msg.sender, productRegistry, this));
+        participantOfProgram[program] = msg.sender;
+        _activePrograms[msg.sender].add(program);
+        emit ProgramCreated(msg.sender, program, productRegistry);
+    }
+
+    function setProgramActive(address program, bool active) external override {
+        if (participantOfProgram[program] != msg.sender) revert NotProgramController(program);
+        if (active && _participants[msg.sender].status != ParticipantStatus.Active) revert ParticipantNotActive(msg.sender);
+        bool changed = active ? _activePrograms[msg.sender].add(program) : _activePrograms[msg.sender].remove(program);
+        if (changed) emit ProgramStatusChanged(program, active);
+    }
+
+    function activeProgramsOf(address participant) external view override returns (address[] memory) {
+        return _activePrograms[participant].values();
+    }
+
+    function isActiveProgram(address program, address productRegistry) external view override returns (bool) {
+        return _activePrograms[participantOfProgram[program]].contains(program)
+            && address(TradeableProductProgram(program).productRegistry()) == productRegistry;
+    }
+
     // ------------------------------ Participant Lifecycle Management ------------------------------ */
 
     function registerParticipant(ParticipantRegistrationParams calldata params) external override onlyOwner {

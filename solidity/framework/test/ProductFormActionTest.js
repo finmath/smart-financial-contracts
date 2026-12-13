@@ -1,7 +1,8 @@
+import { rejects } from "node:assert/strict";
 import { expect } from "chai";
 import { ZeroHash } from "ethers";
 import { loadProductForm } from "../client/productForm.js";
-import { confirmReviewedParticipantData } from "./helpers/participantRegistry.js";
+import { confirmReviewedParticipantData, createProgram } from "./helpers/participantRegistry.js";
 import { deployFixedRateBondDemo, eventArgs } from "./helpers/fixedRateBondDemo.js";
 
 describe("Product form action availability", function () {
@@ -92,7 +93,18 @@ describe("Product form action availability", function () {
         expect(noDesk.action.status).to.equal("blocked");
         expect(noDesk.action.reason).to.match(/no registered trading desk/);
         await expect(f.issuerDesk.connect(f.outsider).createTradeRequest(f.definitionId, f.definitionVersion, "0x"))
-            .to.be.revertedWithCustomError(f.issuerDesk, "UnknownTradingContract");
+            .to.be.revertedWithCustomError(f.issuerDesk, "UnknownProgram");
+    });
+
+    it("uses the selected active program when a provider runs several", async function () {
+        const options = { kind: "deployment", actingParticipant: f.issuer.address, recipientDesk: null };
+        expect((await form(options)).recipientDesk).to.equal(f.issuerDesk.target);
+        const second = await createProgram(f.ethers, f.participants, f.issuer, f.registry);
+        expect((await form(options)).action.status).to.equal("unchecked");
+        expect((await form({ ...options, recipientDesk: second.target })).recipientDesk).to.equal(second.target);
+        await f.participants.connect(f.issuer).setProgramActive(second.target, false);
+        await rejects(form({ ...options, recipientDesk: second.target }), /not registered and active/);
+        expect((await form(options)).recipientDesk).to.equal(f.issuerDesk.target);
     });
 
     it("reports an unknown request at this desk without offering an issuance for it", async function () {

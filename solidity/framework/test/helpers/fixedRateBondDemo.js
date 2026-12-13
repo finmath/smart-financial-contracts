@@ -1,7 +1,7 @@
 import hre from "hardhat";
 import { AbiCoder, keccak256, sha256, toUtf8Bytes } from "ethers";
 import { publishParameterGlossary } from "../../resources/deployment/publish.js";
-import { confirmReviewedParticipantData } from "./participantRegistry.js";
+import { confirmReviewedParticipantData, createProgram } from "./participantRegistry.js";
 
 export const utc = date => BigInt(Date.parse(`${date}T00:00:00Z`) / 1000);
 export const DEMO_DATES = {
@@ -55,7 +55,6 @@ export async function deployFixedRateBondDemo() {
 
     const participants = await deploy("ParticipantRegistry", [operator.address]);
     const registry = await deploy("ProductDefinitionRegistry", [participants.target]);
-    const tradingFactory = await ethers.getContractAt("TradingContractFactory", await registry.tradingContractFactory());
     const cash = await deploy("DemoToken", ["Demo cash (minor units)", "DCASH", operator.address, 200_000n]);
     const token = await deploy("DemoToken", ["Demo fixed-rate bond units", "DBOND", issuer.address, 3n]);
     const payment = await deploy("DemoPayment", [operator.address, cash.target]);
@@ -85,10 +84,9 @@ export async function deployFixedRateBondDemo() {
     for (const participant of [issuer, buyer]) {
         await participants.registerParticipant({ participant: participant.address, lei: "00000000000000000098", bic: "DEMOXXXX" });
         await confirmReviewedParticipantData(participants, participant, "00000000000000000098", "DEMOXXXX");
-        await tradingFactory.connect(participant).createTradingContract();
     }
-    const issuerDesk = await ethers.getContractAt("TradeableProductProgram", await tradingFactory.tradingContractOf(issuer.address), issuer);
-    const buyerDesk = await ethers.getContractAt("TradeableProductProgram", await tradingFactory.tradingContractOf(buyer.address), buyer);
+    const issuerDesk = await createProgram(ethers, participants, issuer, registry);
+    const buyerDesk = await createProgram(ethers, participants, buyer, registry);
 
     const name = "Fixed-rate bond local demonstration";
     const definitionId = await registry.computeProductDefinitionId(name);
