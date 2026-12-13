@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  FX Spot Trade state vocabulary 1.0.0. Validate the SmartFinancialProduct
+  FX Spot Trade state vocabulary 1.1.0. Validate the SmartFinancialProduct
   envelope separately. This schema accepts both empty ERC-8100 placeholders
   and rendered values; consumers also check bindings and rendering context.
   The canonical evmstate schema is supplied by representable-contract-state.
@@ -11,7 +11,7 @@
            targetNamespace="urn:example:fx-spot-trade"
            elementFormDefault="qualified"
            attributeFormDefault="unqualified"
-           version="1.0.0">
+           version="1.1.0">
     <xs:import namespace="urn:evm:state:1.0"/>
 
     <xs:simpleType name="Placeholder">
@@ -123,6 +123,7 @@
     <xs:element name="FxSpotTrade">
         <xs:complexType>
             <xs:sequence>
+                <xs:element name="SettlementRouter" type="fx:AddressValue" minOccurs="0"/>
                 <xs:element name="Lifecycle">
                     <xs:complexType>
                         <xs:sequence>
