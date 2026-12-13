@@ -55,7 +55,7 @@ Their existing source copies in `representable-contract-state` remain available.
 | `contracts/smartProductFramework/` | Product definitions, factories, client registry, party trading contracts and indications |
 | `contracts/erc8100/` | Representable-state interfaces and text resources |
 | `contracts/dvp/` | Settlement and decryption helpers |
-| [`contracts/examples/fixedRateBond/`](contracts/examples/fixedRateBond/README.md) | FixedRateBond, its library and factory, with local demo adapters |
+| [`contracts/examples/fixedRateBond/`](contracts/examples/fixedRateBond/README.md) | Fixed-rate bond issuance rules, factory, bond and coupon settlement with local demo adapters |
 | `contracts/mocks/`, `test/` | Core framework, representation and settlement regression tests |
 | [`../examples/erc8100-products/`](../examples/erc8100-products/README.md) | Original bond and interest-rate-swap framework demos, with their own dependencies and tests |
 | [`../examples/fx-spot-trade/`](../examples/fx-spot-trade/README.md) | FX Spot Trade contracts, tests and renderer walkthrough |
@@ -78,20 +78,65 @@ administrator versions each definition as a pair consisting of its product
 factory and finalized XML terms template. Each issued product can use its own
 legal documentation, even when several products share a definition revision.
 
+For an installation that used registry-wide indications, deploy the new product
+registry against the existing client registry. Publish definitions with factories
+configured for the new registry. Each participant creates its desk in the new
+directory and explicitly assigns the indications it offers. Existing requests
+and issued products remain accessible at their original contract addresses.
+For automatic quote prefilling, republish legacy curves through a contract that
+advertises `IActiveQuotes`, or expose them through an adapter implementing that
+interface. The adapter must convert any prices quoted as fractions of par to
+percentages of nominal. Existing curves can still be assigned for manual use.
+
 An active client calls `createTradingContract()` on the factory returned by
 `registry.tradingContractFactory()`. Applications use
 `factory.tradingContractOf(client)` to discover that party's trading address.
 A client can authorize an application with `setOperator(application, true)` on
 its own trading contract and revoke it there later. This grants access to
-requests and product issuance. Agreement and settlement use the permissions
+indication assignment, requests and product issuance. Agreement and settlement use the permissions
 of the individual product.
+
+Each provider can publish an indication for a definition revision with
+`providerDesk.setProductIndication(id, version, indicationAddress, indicationId)`.
+The source can be the provider's own curve or one it selects from a third party.
+The desk checks the source category against the definition's factory. Buyers can
+compare providers by calling `productIndicationOfDefinition(id)` on their respective desks.
+A new definition revision requires the provider to assign the indication again.
+`clearProductIndication(id)` withdraws only that desk's assignment.
+
+For generic forms, read the factory from `registry.getProductDefinition(id)`.
+A factory can expose the optional ERC-165 capability `IProductSchemaSource`.
+Its `schemaProvider()` points to an `IProductSchemas` contract with two JSON
+descriptors. `tradeRequestSchema()` describes the buyer's request and
+`deploymentSchema()` describes the final issuance inputs. Both give ordered
+`abiInputs` and field metadata. A product-specific client can encode the
+request or issue payload directly, including for factories without a provider.
+
+Pass the provider's trading address as `recipientDesk` to discover its current
+indication. A compatible third-party indication can be assigned even if it lacks
+the optional `IActiveQuotes` read interface. In that case the form reports
+`quoteSelection.status === "unsupported"` and can still use request values,
+defaults and manual inputs. RPC and contract read failures propagate to the caller.
+
+An issuance form with a `requestId` starts with the stored buyer inputs and the
+declared defaults. To use a current quote, the issuer reviews an option and passes
+its complete `reference` as `selectedQuote`, including when there is just one
+option. The form returns the source of each suggested value, the
+`definitionStatus`, and the availability and reason for the requested `action`.
+Form fields and action availability use one mined block height. Replaying a saved
+quote also reads its original height to verify the publication and the desk's
+assignment. Guaranteeing a single-block snapshot during a chain reorganization
+requires hash-pinned reads or an equivalent consistency check.
+See the [form client](client/productForm.js) and
+[bond examples](contracts/examples/fixedRateBond/README.md#trade-request-and-issuance-forms).
 
 The following workflow shows a buyer approaching an issuer.
 
 1. Read the current revision using `registry.productDefinitionState(id).version`.
    From the buyer's trading contract call
-   `sendTradeRequest(issuerTradingAddress, id, version, payload)`. The buyer
-   can also call `createTradeRequest(id, version, payload)` directly on the
+   `sendTradeRequest(issuerTradingAddress, id, version, requestPayload)`, using
+   the request schema to encode the six bond inputs when requesting a fixed-rate bond. The buyer
+   can also call `createTradeRequest(id, version, requestPayload)` directly on the
    issuer's trading contract. Both routes record the same buyer identity.
 2. Read the request ID from `TradeRequested` on the issuer's trading contract.
    That contract holds the request and exposes `tradeRequestState(requestId)`

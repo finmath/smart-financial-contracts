@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<parameterGlossary version="1">
+  <!-- Each factory selects the types and code-list values its product supports. -->
+  <type id="address" kind="address" abiType="address"/>
+  <type id="boolean" kind="boolean" abiType="bool"/>
+  <type id="text" kind="text" abiType="string" encoding="utf-8"/>
+  <type id="bytes" kind="bytes" abiType="bytes" format="hex"/>
+  <type id="bytes32" kind="bytes" abiType="bytes32" format="hex"/>
+  <type id="uint8" kind="integer" abiType="uint8"/>
+  <type id="uint16" kind="integer" abiType="uint16"/>
+  <type id="uint32" kind="integer" abiType="uint32"/>
+  <type id="uint64" kind="integer" abiType="uint64"/>
+  <type id="uint128" kind="integer" abiType="uint128"/>
+  <type id="uint256" kind="integer" abiType="uint256"/>
+  <type id="int32" kind="integer" abiType="int32"/>
+  <type id="int256" kind="integer" abiType="int256"/>
+
+  <!-- Decimal values encode as integers in units of 10^-scale.
+       The factory supplies the economic unit, e.g. percent or currency. -->
+  <type id="decimal2" kind="decimal" abiType="uint256" scale="2"/>
+  <type id="decimal3" kind="decimal" abiType="uint256" scale="3"/>
+  <type id="decimal4" kind="decimal" abiType="uint256" scale="4"/>
+  <type id="decimal6" kind="decimal" abiType="uint256" scale="6"/>
+  <type id="decimal8" kind="decimal" abiType="uint256" scale="8"/>
+  <type id="decimal18" kind="decimal" abiType="uint256" scale="18"/>
+  <type id="signedDecimal2" kind="decimal" abiType="int256" scale="2"/>
+  <type id="signedDecimal4" kind="decimal" abiType="int256" scale="4"/>
+  <type id="signedDecimal6" kind="decimal" abiType="int256" scale="6"/>
+  <type id="signedDecimal8" kind="decimal" abiType="int256" scale="8"/>
+  <type id="signedDecimal18" kind="decimal" abiType="int256" scale="18"/>
+
+  <type id="utcDate" kind="date" abiType="uint64" format="YYYY-MM-DD"
+        encoding="unix-seconds" timeZone="UTC" timeOfDay="00:00:00"/>
+  <type id="utcTimestamp" kind="dateTime" abiType="uint64" format="YYYY-MM-DDTHH:mm:ssZ"
+        encoding="unix-seconds" timeZone="UTC"/>
+  <type id="utcTimestamp256" kind="dateTime" abiType="uint256" format="YYYY-MM-DDTHH:mm:ssZ"
+        encoding="unix-seconds" timeZone="UTC"/>
+
+  <!-- Identifier formats describe the input shape. The factory can restrict its
+       supported identifiers without publishing a new glossary for each change. -->
+  <type id="currencyCode" kind="text" abiType="string" format="ISO-4217-alpha" pattern="^[A-Z]{3}$"/>
+  <type id="isin" kind="text" abiType="string" format="ISIN" pattern="^[A-Z]{2}[A-Z0-9]{9}[0-9]$"/>
+  <type id="lei" kind="text" abiType="string" format="LEI" pattern="^[A-Z0-9]{18}[0-9]{2}$"/>
+  <type id="bic" kind="text" abiType="string" format="BIC" pattern="^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$"/>
+
+  <codeList id="couponsPerYear" abiType="uint8">
+    <option value="1" label="Annually"/>
+    <option value="2" label="Semiannually"/>
+    <option value="3" label="Every four months"/>
+    <option value="4" label="Quarterly"/>
+    <option value="6" label="Every two months"/>
+    <option value="12" label="Monthly"/>
+  </codeList>
+  <codeList id="dayCountConvention" abiType="string">
+    <option value="ICMA_ACT/ACT" label="Actual/Actual (ICMA)"/>
+    <option value="ACT/360" label="Actual/360"/>
+    <option value="ACT/365.FIXED" label="Actual/365 (Fixed)"/>
+    <option value="ACT/ACT.ISDA" label="Actual/Actual (ISDA)"/>
+    <option value="ACT/ACT.AFB" label="Actual/Actual (AFB)"/>
+    <option value="30/360" label="30/360 (Bond Basis)"/>
+    <option value="30E/360" label="30E/360 (Eurobond Basis)"/>
+    <option value="30E/360.ISDA" label="30E/360 (ISDA)"/>
+    <option value="BUS/252" label="Business/252"/>
+  </codeList>
+  <codeList id="businessDayConvention" abiType="string">
+    <option value="NONE" label="Unadjusted"/>
+    <option value="FOLLOWING" label="Following"/>
+    <option value="MODFOLLOWING" label="Modified following"/>
+    <option value="PRECEDING" label="Preceding"/>
+    <option value="MODPRECEDING" label="Modified preceding"/>
+  </codeList>
+  <codeList id="periodUnit" abiType="string">
+    <option value="D" label="Days"/>
+    <option value="W" label="Weeks"/>
+    <option value="M" label="Months"/>
+    <option value="Y" label="Years"/>
+  </codeList>
+  <codeList id="dayType" abiType="string">
+    <option value="Calendar" label="Calendar days"/>
+    <option value="Business" label="Business days"/>
+  </codeList>
+  <codeList id="rollConvention" abiType="string">
+    <option value="NONE" label="No roll convention"/>
+    <option value="EOM" label="End of month"/>
+    <option value="IMM" label="IMM settlement dates"/>
+  </codeList>
+  <codeList id="stubConvention" abiType="string">
+    <option value="None" label="No stub"/>
+    <option value="ShortInitial" label="Short first period"/>
+    <option value="LongInitial" label="Long first period"/>
+    <option value="ShortFinal" label="Short last period"/>
+    <option value="LongFinal" label="Long last period"/>
+  </codeList>
+  <codeList id="relativeDateAnchor" abiType="string">
+    <option value="CalculationPeriodStartDate" label="Start of calculation period"/>
+    <option value="CalculationPeriodEndDate" label="End of calculation period"/>
+  </codeList>
+
+  <codeList id="fixedRateRole" abiType="uint8">
+    <option value="0" label="Fixed-rate payer"/>
+    <option value="1" label="Fixed-rate receiver"/>
+  </codeList>
+  <codeList id="couponType" abiType="string">
+    <option value="Fixed" label="Fixed rate"/>
+    <option value="Floating" label="Floating rate"/>
+    <option value="ZeroCoupon" label="Zero coupon"/>
+  </codeList>
+  <codeList id="compoundingMethod" abiType="string">
+    <option value="None" label="No compounding"/>
+    <option value="Straight" label="Straight compounding"/>
+    <option value="Flat" label="Flat compounding"/>
+    <option value="SpreadExclusive" label="Spread-exclusive compounding"/>
+  </codeList>
+  <codeList id="settlementMethod" abiType="string">
+    <option value="Cash" label="Cash settlement"/>
+    <option value="Physical" label="Physical settlement"/>
+  </codeList>
+  <codeList id="settlementMechanism" abiType="string">
+    <option value="DvP" label="Delivery versus payment"/>
+    <option value="PvP" label="Payment versus payment"/>
+    <option value="FoP" label="Free of payment"/>
+  </codeList>
+</parameterGlossary>

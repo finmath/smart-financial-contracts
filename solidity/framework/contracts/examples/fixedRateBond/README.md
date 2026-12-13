@@ -1,6 +1,6 @@
 # Fixed-rate bond with an existing ERC-20 asset
 
-This example runs `FixedRateBond`, `FixedRateBondLib` and `FixedRateBondFactory`
+This example runs `FixedRateBond` and `FixedRateBondFactory`
 against the maintained Smart Product Framework. The factory selects an existing
 ERC-20 asset and a local payment adapter. Asset units and cash move between the
 issuer's and buyer's wallets on the local test chain.
@@ -19,6 +19,203 @@ and term construction in
 [`fixedRateBondDemo.js`](../../../test/helpers/fixedRateBondDemo.js).
 It needs no RPC endpoint, wallet, external service or real money. Normal Ethereum
 contract-size limits remain enabled, including for factory deployment.
+
+## Trade request and issuance forms
+
+Read the factory address and revision from `registry.getProductDefinition(id)`.
+The fixed-rate bond factory exposes `IProductSchemaSource.schemaProvider()`. When
+configured, that address identifies an `IProductSchemas` contract with one
+JSON descriptor per stage. The optional schema extension is used by form clients.
+
+| Getter | ABI inputs |
+| --- | --- |
+| `IProductSchemas.tradeRequestSchema()` | One `request` tuple with `initialAggregateAmount`, `maturityDate`, `settlementDate`, `interestRate`, `couponsPerYear` and `issuePrice`, in that order. The receiving desk records the requesting client. |
+| `IProductSchemas.deploymentSchema()` | One `payload` tuple with the full `terms` and `couponPeriods[]`. The issuer supplies the buyer, denomination, applicable dates, redemption percentage and complete coupon schedule alongside the requested economic inputs. |
+
+Each descriptor's `abiInputs` gives the ordered Solidity ABI parameters. Each leaf in `fields`
+has a product-specific label and a `typeRef` into the XML glossary. For example,
+`terms.initialAggregateAmount` and `terms.specifiedDenomination` both reference
+`decimal2`. A nominal amount entered as `600.06` encodes as the integer
+`60006`. Read the glossary on the same chain at `glossary.address` and verify
+`keccak256(content())` against `glossary.contentHash`.
+
+### Reviewing a request and selecting a quote
+
+The buyer reads the indication assigned by the issuer's desk for this definition
+revision. Another desk can assign a different indication. A new revision requires a
+fresh assignment via `setProductIndication(definitionId, version, indicationAddress, indicationId)`.
+The assignment may point to a compatible third-party indication. The client probes it
+for the optional `IActiveQuotes` ERC-165 capability before reading the active quotes.
+
+The following example assumes the settlement configuration establishes EUR, and the
+buyer wants EUR 600.06. Supply the actual product or settlement currency from that
+configuration. Each quote's own currency is the other side of the comparison.
+Run the examples from `solidity/framework/` with an ethers registry contract and
+the directory returned by `registry.tradingContractFactory()`. [Form client](../../../client/productForm.js)
+
+```js
+import { AbiCoder } from "ethers";
+import { loadProductForm } from "./client/productForm.js";
+
+const issuerDeskAddress = await tradingDirectory.tradingContractOf(issuerAddress);
+const common = { registry, definitionId, recipientDesk: issuerDeskAddress, settlementCurrency: "EUR" };
+const requestForm = await loadProductForm({
+    ...common, kind: "tradeRequest", actingClient: buyerAddress,
+    nominal: { value: "60006", scale: 2 }
+});
+console.table(requestForm.quoteSelection.options.map(option => ({
+    symbol: option.symbol, currency: option.currency, currencyCheck: option.currencyStatus,
+    dayCount: option.dayCountConvention, minimumE8: option.minNotionalE8,
+    maximumE8: option.maxNotionalE8, nominalCheck: option.nominalStatus
+})));
+
+// After submission, use the requestId from TradeRequested on this issuer's desk.
+const issue = { ...common, kind: "deployment", actingClient: issuerAddress, requestId };
+const issueForm = await loadProductForm(issue);
+console.log(issueForm.definitionStatus, issueForm.action.status, issueForm.action.reason);
+console.log(issueForm.fields["terms.interestRate"].source);               // request.payload.interestRate
+console.log(issueForm.fields["terms.finalRedemptionPercentage"].source);  // field.default
+
+// Call only when the issuer chooses an option from issueForm.quoteSelection.options.
+async function applyReviewedQuote(option) {
+    const form = await loadProductForm({ ...issue, selectedQuote: option.reference });
+    console.log(form.quoteSelection.status, form.quoteSelection.reason);
+    return form;
+}
+```
+
+The six stored buyer inputs carry no quote identity. An issuance form with a
+`requestId` requires the issuer's explicit selection even for a single quote.
+Suppose the buyer requested a 3.50% coupon on a EUR indication and the desk
+subsequently switched to a USD quote offering 95% redemption. The issuer sees
+the requested 3.50%, a 100% redemption with source `field.default`, and the
+USD option marked `currencyStatus: "mismatch"`. Selecting a matching EUR quote
+can supply the redemption percentage while preserving the buyer's coupon.
+
+For a new request or direct issuance, a single compatible quote can supply values
+automatically when the settlement currency matches. With several active quotes,
+show `quoteSelection.options` for selection. For every explicit choice, pass
+the displayed `option.reference` as `selectedQuote`. A `symbolId` alone only
+looks up the symbol and leaves the fields open for selection or manual entry.
+
+Each option exposes `dayCountConvention`, `dayCountMatches`, `currencyStatus`
+(`match`, `mismatch`, `unchecked`) and `nominalStatus` (`within`, `outside`,
+`unchecked`). A currency or day-count mismatch excludes that quote's suggestions.
+If the comparison currency is unknown, the client requires an explicit selection
+and shows the currency check as `unchecked`. The client checks the nominal band
+when it has both a comparable amount and matching currencies. For an existing
+request it reads the nominal from the schema's `quoteContext.requestNominal`.
+Pass an explicit `nominal` when reviewing an edited amount. The form returns the
+comparison inputs in `quoteSelection.settlementCurrency` and `quoteSelection.nominal`.
+An out-of-band
+amount produces a warning and the buyer can still request different terms.
+
+Persist `option.reference` when the user confirms a selection. It identifies the
+desk, definition and revision, indication contract and ID, symbol ID, block number
+and hash, and a hash of the full quote tuple. Sources implementing `IQuoteVersion`
+also supply `quoteVersion`, which changes even on identical republication.
+On reload, the client checks the original block hash and verifies that the desk
+offered the selected quote for that definition revision at that height. It compares
+the active quote's content and, when available, publication version at both the
+original and current height. A switch of indication with the same symbol or an
+update to its terms makes the previous selection stale. Rechecking an older
+selection requires a provider that can read contract state at that height.
+On sources that expose only `IActiveQuotes`, identical republications have the
+same content hash.
+
+Use `quoteSelection.status`, `reason` and `explicitlyRequested` for feedback.
+For example, `unsupported` means the desk's indication lacks the optional reader,
+`unavailable` can identify a missing symbol, and `stale` calls for a new selection.
+The remaining declared sources still populate the form. A failed RPC or contract
+read rejects the load so the application can report the failure.
+
+### Units and field provenance
+
+Both quote prices are percentages of nominal with eight decimal places.
+Par is `10_000_000_000` for `issuePriceE8` or `redemptionValueE8`, and
+`1_000_000` in the bond's four-decimal percentage fields. A quote of 99.50%
+converts from `9_950_000_000` to `995_000`. A source storing fractions of par
+must convert its E8 fraction to an E8 percentage by multiplying by 100.
+`couponRateBps` uses basis points. Both nominal bounds are inclusive amounts in
+the quote currency, scaled by 10⁸. Zero leaves that side of the band open.
+[Quote interface](../../smartProductFramework/productIndications/IActiveQuotes.sol)
+
+The bond schema gives priority to the stored request, then the selected quote
+for fields declaring that source, followed by `field.default` and
+`typeDefaults.<typeRef>`. Each field carries its `value` and `source`.
+Request and quote suggestions also include `requestReference` or `quoteReference`,
+respectively. A quote price of `9_950_000_001` exceeds the bond's precision.
+The field returns `value: null`, the quote source and an `issue` for manual entry.
+
+| Field | Initial value |
+| --- | --- |
+| Buyer at issuance | The requester recorded by the recipient desk. |
+| Annual rate | The requested rate, or the quote's coupon rate. A quote of 350 basis points gives `35000` in the bond's four-decimal percentage units, displayed as 3.5000%. |
+| Issue price | The requested price, the eight-decimal quote converted to the bond's four-decimal percentage units, or par (`1000000`). |
+| Final redemption | The selected quote's `redemptionValueE8`, or par from `field.default`. |
+| Coupon frequency | The requested frequency, or the product's default of `2` for the `couponsPerYear` glossary type. |
+| Aggregate nominal and denomination | The request can supply the nominal. The issuer enters the denomination. |
+
+Integer defaults in JSON are decimal strings in raw ABI units, preserving `uint256`
+precision. All proposed inputs are editable. A quote supplies published numbers,
+the issuer chooses the final terms, and only the later ERC-6123 exchange establishes agreement.
+
+### Action availability and submission
+
+Read `definitionStatus` together with `action.kind`, `action.status`,
+`action.reason` and `action.checks`. The table assumes eligible clients.
+
+| Definition | New request (`tradeRequest`) | Direct issue (`directIssue`) | Issue for request (`issueForRequest`) |
+| --- | --- | --- | --- |
+| `Active` | Available | Available | Active request at the same desk for this revision |
+| `Suspended` | Blocked | Blocked | Active request at the same desk for this revision |
+| `Retired`, `Archived` | Blocked | Blocked | Blocked |
+
+`actingClient` identifies the participating client. For a new request specify
+the buyer and the provider's `recipientDesk`. Both clients must be eligible,
+have registered desks and be distinct. For issuance the registered desk identifies
+the issuer. An existing request identifies its buyer, whose eligibility is checked
+again. Missing participant information gives an `unchecked` check. A known
+failure takes precedence and yields `blocked`. Blocked forms can still be viewed.
+The contracts enforce the execution-time rules, including operator authority.
+
+`blockTag` in the result is the mined block number used for the current form and
+`blockHash` is the hash observed for it. Reading by number gives a common height.
+To guarantee a single block across a reorganization, use hash-pinned reads or an
+appropriate consistency check. A historical view describes availability at that height.
+
+For code lists, show the glossary options selected by the field's `allowedValues`.
+This bond accepts 1, 2, 4 or 12 coupon periods per year. Its day count is fixed
+to `ICMA_ACT/ACT` in `fixedConventions`. Only fields in `abiInputs` go into
+the payload. Once form values have been converted to their ABI units, an ethers
+client can submit them directly.
+
+```js
+const payload = AbiCoder.defaultAbiCoder().encode(issueForm.schema.abiInputs, [{ terms, couponPeriods }]);
+await issuerDesk.issueProductForRequests([requestId], payload);
+```
+
+For direct issuance load `kind: "deployment"` without a `requestId`, then call
+`issuerDesk.issueProduct(definitionId, version, payload)`. The generic request
+decoder expects the six-field request schema for the selected revision. A desk
+that holds an earlier request with a full deployment payload can still call
+`issueProductForRequests` with the final payload prepared separately.
+
+To enable generic rendering, publish the [parameter glossary](../../../resources/deployment/parameter-glossary.xml)
+once per chain and glossary version using the [publication helper](../../../resources/deployment/publish.js).
+Deploy `FixedRateBondSchemas(glossaryAddress)`. It checks finalization, type,
+media type and the expected hash of the UTF-8 XML with LF line endings, and
+returns the address and hash alongside its ABI inputs. Multiple bond factories
+can reuse one deployed schema provider.
+The glossary includes numeric scales, dates, identifier formats and code lists
+for schedules, interest and settlement. Each product schema selects its applicable subset.
+Deploy the factory with `(registry, payment, assetToken, schemaProvider)`. The last
+argument accepts the zero address. In that case `loadProductForm` reports
+`NO_PRODUCT_FORM_SCHEMA` and an application with a product-specific encoder can
+submit request and issuance payloads directly. The provider address is immutable.
+Publish a new definition revision referencing a new factory to select a different provider.
+The [integration test](../../../test/FixedRateBondDeploymentSchemaTest.js)
+discovers the schema provider and shared glossary, then issues and verifies a bond.
 
 ## Lifecycle
 
@@ -82,12 +279,33 @@ coupon calls retain their own participant and callback authorization rules.
 
 | Component | Local behavior |
 | --- | --- |
+| [FixedRateBondFactory](FixedRateBondFactory.sol) | Creates bonds with the designated settlement modules and exposes the optional schema provider address |
+| [FixedRateBondSchemas](FixedRateBondSchemas.sol) | Describes request and issuance inputs, publishes prefill sources and pins the glossary |
+| [FixedRateBondSpec](FixedRateBondSpec.sol) | Defines the ABI types and product conventions, validates monetary terms, issuance dates and coupon periods |
+| [FixedRateBondCreator](FixedRateBondCreator.sol) | Creates a bond in the factory's execution context |
+| [FixedRateBond](FixedRateBond.sol) | Stores validated terms and schedule, commits the economic terms hash, manages the trade, calculates amounts due and exposes document views |
+| [FixedRateBondCouponSettlement](FixedRateBondCouponSettlement.sol) | Requests coupon payments, records callback commitments and settles successful or failed payments |
+| [CouponMath](../../smartProductFramework/products/CouponMath.sol) | Pure ACT/ACT ICMA for a single reference period, ACT/360 and ACT/365 Fixed coupon calculations, reusable across products |
 | `ClientRegistry` | Shared participant onboarding and eligibility |
 | `BondSettlementModules` | Immutable factory-selected asset and payment configuration |
 | `DemoToken` | Ordinary integer ERC-20 test balances, allocated once at construction |
 | `DemoPayment` | Explicit payer approval, operator-supplied outcome commitments and local cash transfers |
 | `DemoAssetLocking` | Generated-key escrow, payment-context checks, delivery, cancellation and retry |
 | `DemoInterfaces` | Narrow payment callback and context declarations |
+
+Deploy `ProductLib`, `FixedRateBondSpec` and `FixedRateBondCouponSettlement`.
+Link those three addresses into `FixedRateBondCreator`, which contains the
+bond creation code. Deploy the creator and link its address into the factory.
+The factory is the deployer recorded by each new bond. Factories using the same
+implementation can reuse the deployed libraries and creator on that chain.
+
+Each bond constructor calls the linked `FixedRateBondSpec.validate` once to
+check its terms and schedule. The largest aggregate coupon must fit the
+payment adapter's positive `int256` range. Only the first period can be short,
+so checking the final coupon covers the entire schedule. For later coupon queries and payments, the bond
+uses the `CouponMath.amountPerUnit` code compiled into its own bytecode. It
+multiplies the rounded coupon per denomination by the number of units to obtain
+the amount due for payment.
 
 The example has no token-creation or retirement service, securities-identifier
 allocation, account-resolution or delegated-account integration. Participants

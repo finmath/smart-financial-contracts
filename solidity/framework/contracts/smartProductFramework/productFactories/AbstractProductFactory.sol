@@ -86,9 +86,6 @@ abstract contract AbstractProductFactory is IProductFactory {
     // ------------------------------ Product Specification ------------------------------ */
 
     /// @inheritdoc IProductFactory
-    function productPayloadSchema() external pure virtual override returns (string memory);
-
-    /// @inheritdoc IProductFactory
     function productTermsTemplateResourceType() external pure virtual override returns (bytes32);
 
     // ------------------------------ Product Indication ------------------------------ */

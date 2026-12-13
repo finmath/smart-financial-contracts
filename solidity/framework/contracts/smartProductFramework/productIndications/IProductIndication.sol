@@ -8,8 +8,8 @@ import {IXMLRepresentableStatePart} from "../../erc8100/IRepresentableState.sol"
  * @title IProductIndication
  * @notice Interface for publishing and rendering product indications of one category.
  *
- * @dev A product definition may reference an indication by its contract and id.
- *      Product factories determine whether the indication category is compatible.
+ * @dev A provider's trading contract can assign an indication to a product definition
+ *      revision by contract and id. The product factory determines category compatibility.
  *
  * @author Raphael Prandtl
  */

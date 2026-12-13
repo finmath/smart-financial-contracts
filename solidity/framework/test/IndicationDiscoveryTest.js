@@ -64,6 +64,35 @@ describe("Indication discovery", function () {
         expect(await curves.supportsInterface("0xffffffff")).to.equal(false);
     });
 
+    it("advertises the optional read interface and preserves the twelve quote fields in order", async function () {
+        const published = quote("A", {
+            issuePriceE8: 9_950_000_000n, redemptionValueE8: 10_000_000_000n,
+            minNotionalE8: 0n, maxNotionalE8: 9_000_000_000n
+        });
+        const id = await publish("EUR", [published]);
+        const reader = await ethers.getContractAt("IActiveQuotes", curves.target);
+        expect(await reader.supportsInterface(reader.interface.getFunction("activeQuotes").selector)).to.equal(true);
+        const [result] = await reader.activeQuotes(id);
+        expect(Array.from(result)).to.deep.equal(Object.values(published));
+        expect(result.toObject()).to.deep.equal(published);
+    });
+
+    it("exposes a per-symbol publication version, including identical republication", async function () {
+        const id = await publish("EUR", [quote("A"), quote("B")]);
+        const revisions = await ethers.getContractAt("IQuoteVersion", curves.target);
+        expect(await revisions.supportsInterface(revisions.interface.getFunction("quoteVersion").selector)).to.equal(true);
+        const a = symbolId("A"), b = symbolId("B");
+        expect(await revisions.quoteVersion(id, a)).to.equal(1n);
+        await curves.updateCurveQuote(id, quote("A"));
+        expect(await revisions.quoteVersion(id, a)).to.equal(2n);
+        expect(await revisions.quoteVersion(id, b)).to.equal(1n);
+        await curves.withdrawCurveQuote(id, "A");
+        expect(await revisions.quoteVersion(id, a)).to.equal(2n);
+        await curves.addCurveQuote(id, quote("A"));
+        expect(await revisions.quoteVersion(id, a)).to.equal(3n);
+        await expect(revisions.quoteVersion(id, symbolId("C"))).to.be.revertedWithCustomError(curves, "UnknownQuoteId");
+    });
+
     it("handles empty pages and unknown ids explicitly, including maximum uint256 offsets", async function () {
         expect(await curves.indicationCount()).to.equal(0n);
         expect(await curves.getIndications(0n, ethers.MaxUint256)).to.deep.equal([]);

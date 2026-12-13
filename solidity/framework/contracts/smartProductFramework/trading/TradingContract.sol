@@ -3,20 +3,30 @@ pragma solidity ^0.8.24;
 
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
+import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import {IClientRegistry} from "../clientRegistry/IClientRegistry.sol";
 import {IProductDefinitionRegistry} from "../productDefinitionRegistry/IProductDefinitionRegistry.sol";
+import {IProductFactory} from "../productFactories/IProductFactory.sol";
+import {IProductIndication} from "../productIndications/IProductIndication.sol";
 
 interface ITradingContractDirectory {
     function tradingContractOf(address client) external view returns (address);
     function clientOf(address tradingContract) external view returns (address);
 }
 
-/// @notice One client's address for sending and receiving non-binding product requests.
+/// @notice One client's address for publishing indications and exchanging non-binding product requests.
 /// @dev The recipient stores the request. Issuance registers a product; both parties agree on its terms in the product.
 contract TradingContract is ReentrancyGuard {
     using EnumerableSet for EnumerableSet.Bytes32Set;
+    using ERC165Checker for address;
 
     enum TradeRequestStatus { Unknown, Active, Fulfilled, Withdrawn, Rejected, Expired }
+
+    struct ProductIndicationAssignment {
+        uint256 definitionVersion;
+        address productIndication;
+        bytes32 indicationId;
+    }
 
     struct TradeRequest {
         TradeRequestStatus status;
@@ -24,6 +34,7 @@ contract TradingContract is ReentrancyGuard {
         address requester;
         bytes32 productDefinitionId;
         uint256 productDefinitionVersion;
+        /// @dev Product-specific request bytes. A factory may publish their encoding through its schema extension.
         bytes productPayload;
         address product;
     }
@@ -37,8 +48,11 @@ contract TradingContract is ReentrancyGuard {
     uint256 private _nonce;
     mapping(bytes32 tradeRequestId => TradeRequest) private _requests;
     mapping(bytes32 definitionId => mapping(uint256 version => EnumerableSet.Bytes32Set)) private _activeRequests;
+    mapping(bytes32 definitionId => ProductIndicationAssignment) private _indications;
 
     event OperatorSet(address indexed operator, bool allowed);
+    event ProductIndicationAssigned(bytes32 indexed productDefinitionId, uint256 indexed version, address indexed productIndication, bytes32 indicationId);
+    event ProductIndicationCleared(bytes32 indexed productDefinitionId, uint256 indexed version);
     event TradeRequested(bytes32 indexed productDefinitionId, address indexed requester, bytes32 indexed tradeRequestId);
     event TradeRequestWithdrawn(bytes32 indexed tradeRequestId);
     event TradeRequestRejected(bytes32 indexed tradeRequestId);
@@ -54,6 +68,9 @@ contract TradingContract is ReentrancyGuard {
     error InvalidTradeRequestStatus(bytes32 tradeRequestId, TradeRequestStatus status);
     error NoTradeRequests();
     error MismatchedRequest(bytes32 tradeRequestId);
+    error InvalidProductIndication(address productIndication, bytes32 indicationId);
+    error InvalidIndicationStatus(address productIndication, IProductIndication.IndicationStatus status);
+    error UnsupportedIndicationCategory(address productIndication, bytes32 indicationCategory);
 
     constructor(address client_, address productRegistry_, IClientRegistry clientRegistry_) {
         client = client_;
@@ -67,11 +84,58 @@ contract TradingContract is ReentrancyGuard {
         _;
     }
 
-    /// @notice Authorize an application to manage trading requests and initiate product issuance for this client.
+    /// @notice Authorize an application to manage this client's indications, requests and issuance.
     function setOperator(address operator, bool allowed) external {
         if (msg.sender != client) revert NotClient(msg.sender);
         isOperator[operator] = allowed;
         emit OperatorSet(operator, allowed);
+    }
+
+    /// @notice Publish this client's choice of indication for one current product revision.
+    function setProductIndication(bytes32 definitionId, uint256 expectedVersion, address productIndication, bytes32 indicationId)
+        external onlyTrader
+    {
+        _requireActiveDefinition(definitionId, expectedVersion);
+        _requireEligible(client, definitionId);
+        if (indicationId == bytes32(0) || !productIndication.supportsInterface(type(IProductIndication).interfaceId)) {
+            revert InvalidProductIndication(productIndication, indicationId);
+        }
+        IProductIndication indication = IProductIndication(productIndication);
+        IProductIndication.IndicationStatus status = indication.indicationStatus(indicationId);
+        if (status != IProductIndication.IndicationStatus.Active && status != IProductIndication.IndicationStatus.Suspended) {
+            revert InvalidIndicationStatus(productIndication, status);
+        }
+        bytes32 category = indication.indicationCategory();
+        IProductFactory factory = IProductFactory(productRegistry.getProductFactoryByDefinitionId(definitionId));
+        if (!factory.isAcceptedIndicationCategory(category)) revert UnsupportedIndicationCategory(productIndication, category);
+        // Check that the selected indication can resolve its XML part at assignment time.
+        indication.partIdForIndication(indicationId);
+        ProductIndicationAssignment storage current = _indications[definitionId];
+        if (current.definitionVersion == expectedVersion && current.productIndication == productIndication
+            && current.indicationId == indicationId) return;
+        _indications[definitionId] = ProductIndicationAssignment(expectedVersion, productIndication, indicationId);
+        emit ProductIndicationAssigned(definitionId, expectedVersion, productIndication, indicationId);
+    }
+
+    /// @notice Remove the desk's assignment even after a definition or eligibility change.
+    function clearProductIndication(bytes32 definitionId) external onlyTrader {
+        uint256 version = _indications[definitionId].definitionVersion;
+        if (version == 0) return;
+        delete _indications[definitionId];
+        emit ProductIndicationCleared(definitionId, version);
+    }
+
+    /// @notice Returns this desk's indication and its current XML part, or zeroes for an unassigned revision.
+    function productIndicationOfDefinition(bytes32 definitionId)
+        external view returns (address productIndication, bytes32 indicationId, uint256 partId)
+    {
+        ProductIndicationAssignment storage assignment = _indications[definitionId];
+        if (assignment.productIndication == address(0) || assignment.definitionVersion != productRegistry.productDefinitionState(definitionId).version) {
+            return (address(0), bytes32(0), 0);
+        }
+        productIndication = assignment.productIndication;
+        indicationId = assignment.indicationId;
+        partId = IProductIndication(productIndication).partIdForIndication(indicationId);
     }
 
     /// @notice Send a request from this client's address to another participant's trading contract.
@@ -123,7 +187,7 @@ contract TradingContract is ReentrancyGuard {
     }
 
     /// @notice Create a product for one or more requests of the same definition revision.
-    /// @dev Fulfillment links each request to the deployed instance. The parties agree on an offer in the product.
+    /// @dev The issuer supplies the deployment payload. The parties agree on the final terms in the product.
     function issueProductForRequests(
         bytes32[] calldata tradeRequestIds, bytes calldata productPayload
     ) external onlyTrader nonReentrant returns (address product) {

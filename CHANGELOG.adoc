@@ -7,7 +7,7 @@
   distributed through the ERC-8100 repository (`representable-contract-state`).
 - Runnable original ERC-8100 bond and interest-rate-swap demos with isolated
   dependencies and lifecycle tests in `solidity/examples/erc8100-products/`.
-- Functional `FixedRateBond`, `FixedRateBondLib` and factory example using an
+- Functional `FixedRateBond` and factory example using an
   existing ERC-20 asset and local payment adapter in
   `solidity/framework/contracts/examples/fixedRateBond/`; lifecycle tests cover agreement,
   asset delivery, coupon payments and redemption between participant wallets.
@@ -16,6 +16,18 @@
   `representable-contract-state` remains available.
 
 === Changed
+- Each provider's trading contract can assign its own indication to a shared product
+  definition revision. Buyers discover quotes at the provider's trading address.
+- Factories can point to an optional form contract through `schemaProvider()`.
+  The bond's `FixedRateBondSchemas` supplies both JSON descriptors and a shared
+  glossary reference. Requests and issuance also accept product-specific ABI payloads
+  when the factory has no schema provider.
+- Removing `productPayloadSchema()` changes the ERC-165 ID of `IProductFactory`
+  from `0xfb9b25c1` to `0xb019a497`. Custom factories must advertise the new ID
+  in `supportsInterface` before they can be registered with the updated registry.
+- The linked `FixedRateBondSpec` validates terms and coupon schedules once per issuance. The bond
+  calculates the amount due and provides its document views.
+  `FixedRateBondCouponSettlement` handles coupon payment requests and outcomes.
 - FX Spot Trade instances support repeated bilateral trades with fixed tokens, parties and
   settlement router, one pending quote at a time, retained per-trade history and
   lifetime-unique identifiers. Router registration persists across trades.
