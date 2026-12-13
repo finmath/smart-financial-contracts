@@ -118,18 +118,7 @@ public final class FXSpotTradeDemo {
         List<Type> terms = List.of(new Address(partyA), new Address(partyB), new Utf8String(TRADE_DATA),
                 new Int256(BASE_AMOUNT), new Int256(QUOTE_AMOUNT.negate()), new Utf8String(SETTLEMENT_DATA));
         TransactionReceipt inception = chain.send(partyA, trade, "inceptTrade", terms);
-        Log incepted = event(inception, trade, "TradeIncepted(address,address,string,string,int256,int256,string)");
-        Event inceptionEvent = new Event("TradeIncepted", List.of(
-                TypeReference.create(Address.class, true), TypeReference.create(Address.class, true),
-                TypeReference.create(Utf8String.class), TypeReference.create(Utf8String.class),
-                TypeReference.create(Int256.class), TypeReference.create(Int256.class),
-                TypeReference.create(Utf8String.class)));
-        List<Type> inceptionData = FunctionReturnDecoder.decode(incepted.getData(),
-                inceptionEvent.getNonIndexedParameters());
-        String tradeId = (String) inceptionData.get(0).getValue();
-        if (tradeId.isBlank()) {
-            throw new IllegalStateException("Inception did not emit a trade ID");
-        }
+        String tradeId = inceptedTradeId(inception, trade);
         out.println("Generated trade ID: " + tradeId);
         equal(tradeId, chain.call(trade, "tradeId", List.of(), Utf8String.class).getValue(), "Stored trade ID");
         equal(BigInteger.ONE, phase(chain, trade), "Incepted phase");
@@ -155,6 +144,22 @@ public final class FXSpotTradeDemo {
         out.printf("Settlement transaction: %s%nSUCCESS: trade %s settled; balances and allowances verified.%n",
                 confirmation.getTransactionHash(), tradeId);
         return new Result(deployer, partyA, partyB, base, quote, factory, router, trade, tradeId, confirmation);
+    }
+
+    static String inceptedTradeId(TransactionReceipt inception, String trade) {
+        Log incepted = event(inception, trade, "TradeIncepted(address,address,string,string,int256,int256,string)");
+        Event inceptionEvent = new Event("TradeIncepted", List.of(
+                TypeReference.create(Address.class, true), TypeReference.create(Address.class, true),
+                TypeReference.create(Utf8String.class), TypeReference.create(Utf8String.class),
+                TypeReference.create(Int256.class), TypeReference.create(Int256.class),
+                TypeReference.create(Utf8String.class)));
+        List<Type> inceptionData = FunctionReturnDecoder.decode(incepted.getData(),
+                inceptionEvent.getNonIndexedParameters());
+        String tradeId = (String) inceptionData.get(0).getValue();
+        if (tradeId.isBlank()) {
+            throw new IllegalStateException("Inception did not emit a trade ID");
+        }
+        return tradeId;
     }
 
     static Path findRoot() {
