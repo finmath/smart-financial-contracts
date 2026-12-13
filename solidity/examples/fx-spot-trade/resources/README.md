@@ -1,10 +1,8 @@
 # FX Spot Trade XML profile
 
 [fx-spot-trade-template.xml](fx-spot-trade-template.xml) represents the latest
-trade through ERC-8100 bindings. It uses the same `SmartFinancialProduct` envelope
-as `smart-bond-contract`, described by the shared
-[ProductLib](../../../framework/contracts/smartProductFramework/products/ProductLib.sol)
-and [envelope schema](../../../origins/representable-contract-state/representable-contract-state-core/src/main/resources/xsd/smart-product-framework/smart-financial-product-envelope.xsd).
+trade through ERC-8100 bindings in the standalone v1 `SmartFinancialProduct`
+envelope. [Envelope schema](../../../origins/representable-contract-state/representable-contract-state-core/src/main/resources/xsd/smart-product-framework/smart-financial-product-envelope.xsd).
 
 | Selector | Value |
 | --- | --- |
@@ -25,6 +23,12 @@ The trade API and lifecycle are unchanged. This template follows the latest
 signed integers in the token's smallest unit, viewed from the inceptor: positive
 receives and negative delivers. `tradeData` and `initialSettlementData` remain
 escaped, opaque strings; their contents are not inserted as XML nodes.
+
+The framework publishes the [FX terms fragment](../../../framework/resources/deployment/fx-spot-trade-terms.xml)
+as a finalized resource in the v2 envelope. Its `FxSpotTradeState` profile
+version 1.1.0 includes `SettlementRouter` in the FX state. Both profiles use
+`urn:example:fx-spot-trade` and render with the same example stylesheet.
+[Framework resource publication](../../../framework/contracts/examples/fxSpotTrade/README.md)
 
 ## Relationship to FpML
 

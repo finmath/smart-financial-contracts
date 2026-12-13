@@ -31,8 +31,8 @@ remain separate from the GitHub repository name.
 
 The Smart Product Framework and its demo implementations were originally
 distributed through the ERC-8100 repository (`representable-contract-state`).
-The framework provides shared product definitions, a client registry,
-provider-specific indications on party trading contracts, optional form schemas,
+The framework provides shared product definitions, a participant registry,
+participant programs with optional offering indications and form schemas,
 XML-representable product state and settlement helpers. See the [framework guide](solidity/framework/README.md) and
 [migration record](docs/migration/smart-financial-contracts.md) for repository layout,
 compatibility and validation.
@@ -49,7 +49,8 @@ and redemption with real transfers between participant wallets on an isolated ch
 For secondary-market trades, see the [design note](doc/secondary-market-dvp/coupon-bearing-asset.tex)
 and [sequence diagram](doc/secondary-market-dvp/coupon-bearing-asset.puml) on settling a bond sale while a coupon payment is pending.
 
-The [FX Spot Trade demo](solidity/examples/fx-spot-trade/README.md) includes
+Programs can also issue a reusable [bilateral FX spot product](solidity/framework/contracts/examples/fxSpotTrade/README.md).
+Either participant can initiate an exchange. The [standalone FX demo](solidity/examples/fx-spot-trade/README.md) includes
 ERC-20 settlement contracts, a factory, local tests and an ERC-8100 lifecycle
 walkthrough. Its existing copy in `representable-contract-state` remains available.
 

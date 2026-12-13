@@ -1,14 +1,14 @@
 import hre from "hardhat";
 import { expect } from "chai";
 
-describe("CurveIndications representation version", function () {
+describe("ProductTermsIndications representation version", function () {
     let ethers, owner, outsider, curves;
     const ACTIVE = 1n, SUSPENDED = 2n, CLOSED = 3n, ARCHIVED = 4n;
 
     beforeEach(async function () {
         ({ ethers } = await hre.network.create());
         [owner, outsider] = await ethers.getSigners();
-        curves = await (await ethers.getContractFactory("CurveIndications")).deploy(owner.address);
+        curves = await (await ethers.getContractFactory("ProductTermsIndications")).deploy(owner.address);
         await curves.waitForDeployment();
     });
 

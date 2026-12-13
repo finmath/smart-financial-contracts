@@ -16,6 +16,8 @@ describe("AbstractProduct common XML envelope", function () {
     const TYPE_ATTRIBUTES_FUND = 'type="Equity &amp; &quot;Income&quot; &lt;Fund&gt;" typeVersion="2.4&amp;&quot;beta&quot;&lt;1&gt;"';
     const TERMS_PROFILE = 'type="ICMABondDataTaxonomy" version="2.1.0" namespace="urn:icma:xsd:ICMABondDataTaxonomy"';
 
+    const FUND_PROFILE = 'type="Fund &amp; Portfolio" version="1.1" namespace="urn:example:fund"';
+
     async function deployResource(type, mediaType, content) {
         const bytes = toUtf8Bytes(content);
         const resource = await (await ethers.getContractFactory("TextResource")).deploy(
@@ -32,6 +34,7 @@ describe("AbstractProduct common XML envelope", function () {
         const product = await Product.deploy({
             productRegistry: registry.address,
             productProvider: provider.address,
+            issuingProgram: deployer.address,
             productDefinitionId: keccak256(toUtf8Bytes("example:definition")),
             productDefinitionVersion: 42,
             productTermsTemplate: termsAddress
@@ -59,7 +62,8 @@ describe("AbstractProduct common XML envelope", function () {
 
         expect(noteXml).to.contain(prefix + TYPE_ATTRIBUTES_NOTE + ">");
         expect(fundXml).to.contain(prefix + TYPE_ATTRIBUTES_FUND + ">");
-        expect(noteXml.replace(TYPE_ATTRIBUTES_NOTE, "TYPE")).to.equal(fundXml.replace(TYPE_ATTRIBUTES_FUND, "TYPE"));
+        expect(noteXml.replace(TYPE_ATTRIBUTES_NOTE, "TYPE").replace(TERMS_PROFILE, "PROFILE"))
+            .to.equal(fundXml.replace(TYPE_ATTRIBUTES_FUND, "TYPE").replace(FUND_PROFILE, "PROFILE"));
         expect(noteXml).to.match(/<\/ProductResources><\/SmartFinancialProduct>$/);
         for (const product of [note, fund]) {
             expect(await product.productFactory()).to.equal(deployer.address);
@@ -75,8 +79,8 @@ describe("AbstractProduct common XML envelope", function () {
             expect(noteXml).to.contain(`evmstate:call="${getter}"`);
         }
         expect(noteXml).not.to.contain('typeVersion="42"');
-        for (const xml of [noteXml, fundXml]) {
-            expect(xml).to.contain(`<ProductTermsTemplate ${TERMS_PROFILE} `);
+        for (const [xml, profile] of [[noteXml, TERMS_PROFILE], [fundXml, FUND_PROFILE]]) {
+            expect(xml).to.contain(`<ProductTermsTemplate ${profile} `);
             expect(xml).not.to.contain("<LegalDocumentation");
             expect(xml).not.to.contain("ProductDocumentationTemplate");
         }

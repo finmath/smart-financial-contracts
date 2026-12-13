@@ -12,10 +12,20 @@ import {ITextResource} from "../../erc8100/ITextResource.sol";
  * @notice Shared XML and trade-data string helpers for deployed products.
  * @dev The external entry points keep string processing out of product creation
  *      bytecode, which is also embedded in its factory. AbstractProduct fixes the
- *      envelope; products provide only their type name and type schema version.
+ *      envelope; products supply their type and terms-template profile.
  */
 library ProductLib {
     using Strings for uint256;
+
+    struct TermsProfile {
+        string name;
+        string version;
+        string namespaceURI;
+    }
+
+    function icmaBondTermsProfile() internal pure returns (TermsProfile memory) {
+        return TermsProfile("ICMABondDataTaxonomy", "2.1.0", "urn:icma:xsd:ICMABondDataTaxonomy");
+    }
 
     /// @dev Same selector as the product's InvalidTradeData error.
     error InvalidTradeData();
@@ -30,6 +40,7 @@ library ProductLib {
         if (common.productRegistry == address(0)) {
             revert ZeroAddress("productRegistry");
         }
+        if (common.issuingProgram == address(0)) revert ZeroAddress("issuingProgram");
         if (common.productProvider == address(0)) {
             revert ZeroAddress("productProvider");
         }
@@ -42,7 +53,12 @@ library ProductLib {
     }
 
     /// @notice Reads the content hash of a finalized legal documentation resource.
-    function legalDocumentationHash(address documentation) external view returns (bytes32 digest) {
+    function legalDocumentationHash(address documentation) external view returns (bytes32) {
+        return finalizedLegalDocumentationHash(documentation);
+    }
+
+    // Programs share the validation without having to link a deployment library.
+    function finalizedLegalDocumentationHash(address documentation) internal view returns (bytes32 digest) {
         if (!ERC165Checker.supportsInterface(documentation, type(ITextResource).interfaceId)) {
             revert InvalidLegalDocumentation(documentation);
         }
@@ -58,11 +74,7 @@ library ProductLib {
         return string.concat("web3://", Strings.toHexString(documentation), ":", block.chainid.toString(), "/content");
     }
 
-    /**
-     * @notice Builds the common SmartFinancialProduct XML envelope.
-     * @dev The definition pins the ICMA BDT terms template. The first successful
-     *      inception pins the legal documentation resource and its content hash.
-     */
+    /// @notice Builds the original ICMA bond-profile envelope for existing callers.
     function productStateXml(
         address termsTemplate,
         address documentation,
@@ -70,6 +82,18 @@ library ProductLib {
         string memory productType,
         string memory typeVersion
     ) external view returns (string memory) {
+        return productStateXmlWithProfile(termsTemplate, documentation, documentationHash, productType, typeVersion, icmaBondTermsProfile());
+    }
+
+    /// @notice Builds the common v2 envelope using the concrete product's XML terms profile.
+    function productStateXmlWithProfile(
+        address termsTemplate,
+        address documentation,
+        bytes32 documentationHash,
+        string memory productType,
+        string memory typeVersion,
+        TermsProfile memory profile
+    ) public view returns (string memory) {
         return string.concat(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
             "<SmartFinancialProduct xmlns=\"urn:smart-product-framework:financial-product:2.0\"",
@@ -80,12 +104,7 @@ library ProductLib {
             "\" typeVersion=\"", LibString.escapeHTML(typeVersion), "\">",
             _deploymentStateXml(),
             "<ProductResources>",
-            "<ProductTermsTemplate type=\"ICMABondDataTaxonomy\"",
-            " version=\"2.1.0\"",
-            " namespace=\"urn:icma:xsd:ICMABondDataTaxonomy\"",
-            _mediaTypeAttribute(ITextResource(termsTemplate)), ">",
-            _include(ITextResource(termsTemplate)),
-            "</ProductTermsTemplate>",
+            _termsTemplateXml(ITextResource(termsTemplate), profile),
             _legalDocumentationXml(documentation, documentationHash),
             "</ProductResources></SmartFinancialProduct>"
         );
@@ -145,9 +164,13 @@ library ProductLib {
         );
     }
 
-    function _mediaTypeAttribute(ITextResource resource) private view returns (string memory) {
+    function _termsTemplateXml(ITextResource resource, TermsProfile memory profile) private view returns (string memory) {
         return string.concat(
-            " mediaType=\"", LibString.escapeHTML(resource.mediaType()), "\""
+            '<ProductTermsTemplate type="', LibString.escapeHTML(profile.name),
+            '" version="', LibString.escapeHTML(profile.version),
+            '" namespace="', LibString.escapeHTML(profile.namespaceURI),
+            '" mediaType="', LibString.escapeHTML(resource.mediaType()), '">',
+            _include(resource), "</ProductTermsTemplate>"
         );
     }
 

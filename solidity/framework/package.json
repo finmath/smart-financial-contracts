@@ -15,6 +15,7 @@
   "devDependencies": {
     "@finmath.net/dvp": "0.9.0",
     "@finmath.net/dvp-legacy": "npm:@finmath.net/dvp@0.7.0",
+    "@finmath.net/fx-spot-trade": "file:../examples/fx-spot-trade",
     "@finmath.net/sdc": "file:../ercs/erc-6123",
     "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^3.0.7",
     "@types/chai": "^5.2.3",

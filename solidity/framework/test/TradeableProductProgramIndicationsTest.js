@@ -25,35 +25,34 @@ describe("Indications owned by each trading desk", function () {
     it("lets a reader compare two providers on the same definition before sending a request", async function () {
         const { registry, definitionId, definitionVersion, issuerDesk, buyerDesk, issuer, buyer, outsider,
             operator, indications, terms, ethers } = await deployFixedRateBondDemo();
-        const secondCurve = await (await ethers.getContractFactory("CurveIndications")).deploy(buyer.address);
+        const secondCurve = await (await ethers.getContractFactory("ProductTermsIndications")).deploy(buyer.address);
         const firstId = await publishQuote(indications, issuer, terms, 350);
         const secondId = await publishQuote(secondCurve, buyer, terms, 425);
         const revisionBefore = await registry.stateVersion();
         const first = [definitionId, definitionVersion, indications.target, firstId];
         const second = [definitionId, definitionVersion, secondCurve.target, secondId];
-        await expect(issuerDesk.connect(operator).setProductIndication(...first)).to.be.revertedWithCustomError(issuerDesk, "NotClient");
-        await expect(issuerDesk.connect(buyer).setProductIndication(...second)).to.be.revertedWithCustomError(issuerDesk, "NotClient");
+        await expect(issuerDesk.connect(operator).setProductIndication(...first)).to.be.revertedWithCustomError(issuerDesk, "NotParticipant");
+        await expect(issuerDesk.connect(buyer).setProductIndication(...second)).to.be.revertedWithCustomError(issuerDesk, "NotParticipant");
         await issuerDesk.setOperator(outsider.address, true);
         await expect(issuerDesk.connect(outsider).setProductIndication(...first)).to.emit(issuerDesk, "ProductIndicationAssigned");
         await buyerDesk.setProductIndication(...second);
 
-        const directory = await ethers.getContractAt("TradingContractFactory", await registry.tradingContractFactory());
-        async function formFor(client) {
+        async function formFor(program) {
             return loadProductForm({ registry: registry.connect(outsider), definitionId, kind: "tradeRequest", settlementCurrency: "EUR",
-                recipientDesk: await directory.tradingContractOf(client.address) });
+                recipientDesk: program.target });
         }
-        const firstForm = await formFor(issuer);
-        const secondForm = await formFor(buyer);
+        const firstForm = await formFor(issuerDesk);
+        const secondForm = await formFor(buyerDesk);
         expect(firstForm.schemaProviderAddress).to.equal(secondForm.schemaProviderAddress);
         expect(firstForm.schema).to.deep.equal(secondForm.schema);
         expect(firstForm.quoteSelection.recipientDesk).to.equal(issuerDesk.target);
         expect(secondForm.quoteSelection.recipientDesk).to.equal(buyerDesk.target);
         expect(firstForm.fields.interestRate.value).to.equal("35000");
         expect(secondForm.fields.interestRate.value).to.equal("42500");
-        await expect(buyerDesk.connect(outsider).clearProductIndication(definitionId)).to.be.revertedWithCustomError(buyerDesk, "NotClient");
+        await expect(buyerDesk.connect(outsider).clearProductIndication(definitionId)).to.be.revertedWithCustomError(buyerDesk, "NotParticipant");
         await issuerDesk.connect(outsider).clearProductIndication(definitionId);
-        expect((await formFor(issuer)).fields.interestRate.value).to.equal(null);
-        expect((await formFor(buyer)).fields.interestRate.value).to.equal("42500");
+        expect((await formFor(issuerDesk)).fields.interestRate.value).to.equal(null);
+        expect((await formFor(buyerDesk)).fields.interestRate.value).to.equal("42500");
         expect(await registry.stateVersion()).to.equal(revisionBefore);
     });
 
@@ -62,7 +61,7 @@ describe("Indications owned by each trading desk", function () {
         const { indication, indicationId } = await assignThirdPartyIndication(f, "OpaqueCurveIndicationMock");
         const form = options => loadProductForm({ registry: f.registry, definitionId: f.definitionId,
             recipientDesk: f.issuerDesk.target, settlementCurrency: "EUR", ...options });
-        const rfq = await form({ kind: "tradeRequest", actingClient: f.buyer.address, symbolId: id("FIXED") });
+        const rfq = await form({ kind: "tradeRequest", actingParticipant: f.buyer.address, symbolId: id("FIXED") });
         expect(rfq.fields.interestRate).to.include({ source: null, value: null });
         expect(rfq.fields.issuePrice).to.include({ source: "field.default", value: "1000000" });
         expect(rfq.quoteSelection.explicitlyRequested).to.equal(true);
@@ -108,9 +107,9 @@ describe("Indications owned by each trading desk", function () {
         expect(await indication.statePartXmlTemplate(current.partId)).to.equal("<Curve/>");
     });
 
-    it("requires a fresh assignment after a revision and allows a suspended client to withdraw its indication", async function () {
-        const { registry, definitionId, definitionVersion, issuerDesk, issuer, clients, indications,
-            factory, termsResource, terms } = await deployFixedRateBondDemo();
+    it("requires a fresh assignment after a revision and allows a suspended participant to withdraw its indication", async function () {
+        const { registry, definitionId, definitionVersion, issuerDesk, issuer, participants, indications,
+            factory, termsResource, documentation, terms } = await deployFixedRateBondDemo();
         const curveId = await publishQuote(indications, issuer, terms, 350);
         const assign = version => issuerDesk.setProductIndication(definitionId, version, indications.target, curveId);
         await assign(definitionVersion);
@@ -119,12 +118,13 @@ describe("Indications owned by each trading desk", function () {
         expect(await issuerDesk.productIndicationOfDefinition(definitionId)).to.deep.equal(empty);
         const current = (await registry.productDefinitionState(definitionId)).version;
         await expect(assign(definitionVersion)).to.be.revertedWithCustomError(issuerDesk, "WrongDefinitionVersion").withArgs(definitionVersion, current);
+        await issuerDesk.setOffering(definitionId, current, documentation.target);
         await expect(issuerDesk.setProductIndication(definitionId, current, factory.target, curveId))
             .to.be.revertedWithCustomError(issuerDesk, "InvalidProductIndication");
         await assign(current);
         expect((await issuerDesk.productIndicationOfDefinition(definitionId)).indicationId).to.equal(curveId);
-        await clients.setClientStatus(issuer.address, 3); // Suspended
-        await expect(assign(current)).to.be.revertedWithCustomError(issuerDesk, "ClientNotEligible");
+        await participants.setParticipantStatus(issuer.address, 3); // Suspended
+        await expect(assign(current)).to.be.revertedWithCustomError(issuerDesk, "ParticipantNotEligible");
         await expect(issuerDesk.clearProductIndication(definitionId)).to.emit(issuerDesk, "ProductIndicationCleared")
             .withArgs(definitionId, current);
         expect(await issuerDesk.productIndicationOfDefinition(definitionId)).to.deep.equal(empty);

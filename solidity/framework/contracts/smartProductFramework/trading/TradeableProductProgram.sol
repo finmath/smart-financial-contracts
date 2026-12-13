@@ -1,29 +1,33 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {IProductOffering} from "./IProductOffering.sol";
+import {ProductLib} from "../products/ProductLib.sol";
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
-import {IClientRegistry} from "../clientRegistry/IClientRegistry.sol";
+import {IParticipantRegistry} from "../participantRegistry/IParticipantRegistry.sol";
 import {IProductDefinitionRegistry} from "../productDefinitionRegistry/IProductDefinitionRegistry.sol";
 import {IProductFactory} from "../productFactories/IProductFactory.sol";
+import {IBilateralProductFactory} from "../productFactories/IBilateralProductFactory.sol";
 import {IProductIndication} from "../productIndications/IProductIndication.sol";
 
-interface ITradingContractDirectory {
-    function tradingContractOf(address client) external view returns (address);
-    function clientOf(address tradingContract) external view returns (address);
-}
-
-/// @notice One client's address for publishing indications and exchanging non-binding product requests.
+/// @notice One participant's program for publishing offerings and exchanging non-binding product requests.
 /// @dev The recipient stores the request. Issuance registers a product; both parties agree on its terms in the product.
-contract TradingContract is ReentrancyGuard {
+contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
+    using EnumerableSet for EnumerableSet.AddressSet;
     using EnumerableSet for EnumerableSet.Bytes32Set;
     using ERC165Checker for address;
 
     enum TradeRequestStatus { Unknown, Active, Fulfilled, Withdrawn, Rejected, Expired }
 
-    struct ProductIndicationAssignment {
-        uint256 definitionVersion;
+    struct OfferingRevision {
+        bytes32 productDefinitionId;
+        uint256 productDefinitionVersion;
+    }
+
+    struct ProductOffering {
+        address currentLegalDocument;
         address productIndication;
         bytes32 indicationId;
     }
@@ -39,18 +43,22 @@ contract TradingContract is ReentrancyGuard {
         address product;
     }
 
-    address public immutable client;
-    ITradingContractDirectory public immutable tradingContractFactory;
+    address public immutable participant;
     IProductDefinitionRegistry public immutable productRegistry;
-    IClientRegistry public immutable clientRegistry;
+    IParticipantRegistry public immutable participantRegistry;
     mapping(address operator => bool) public isOperator;
 
     uint256 private _nonce;
     mapping(bytes32 tradeRequestId => TradeRequest) private _requests;
     mapping(bytes32 definitionId => mapping(uint256 version => EnumerableSet.Bytes32Set)) private _activeRequests;
-    mapping(bytes32 definitionId => ProductIndicationAssignment) private _indications;
+    OfferingRevision[] public offeringRevisions;
+    mapping(bytes32 definitionId => mapping(uint256 version => ProductOffering)) public override offerings;
+    mapping(bytes32 definitionId => mapping(uint256 version => EnumerableSet.AddressSet)) private _whitelists;
+    mapping(bytes32 definitionId => uint256 version) private _lastIndicationVersion;
 
     event OperatorSet(address indexed operator, bool allowed);
+    event OfferingPublished(bytes32 indexed definitionId, uint256 indexed version, address indexed legalDocument);
+    event OfferingParticipantSet(bytes32 indexed definitionId, uint256 indexed version, address indexed party, bool allowed);
     event ProductIndicationAssigned(bytes32 indexed productDefinitionId, uint256 indexed version, address indexed productIndication, bytes32 indicationId);
     event ProductIndicationCleared(bytes32 indexed productDefinitionId, uint256 indexed version);
     event TradeRequested(bytes32 indexed productDefinitionId, address indexed requester, bytes32 indexed tradeRequestId);
@@ -58,9 +66,9 @@ contract TradingContract is ReentrancyGuard {
     event TradeRequestRejected(bytes32 indexed tradeRequestId);
     event TradeRequestFulfilled(bytes32 indexed tradeRequestId, address indexed product);
 
-    error NotClient(address caller);
-    error UnknownTradingContract(address caller);
-    error ClientNotEligible(address client, bytes32 productDefinitionId);
+    error NotParticipant(address caller);
+    error UnknownProgram(address caller);
+    error ParticipantNotEligible(address participant, bytes32 productDefinitionId);
     error NotRequester(address caller);
     error SelfRequest();
     error WrongDefinitionVersion(uint256 expected, uint256 actual);
@@ -68,35 +76,81 @@ contract TradingContract is ReentrancyGuard {
     error InvalidTradeRequestStatus(bytes32 tradeRequestId, TradeRequestStatus status);
     error NoTradeRequests();
     error MismatchedRequest(bytes32 tradeRequestId);
+    error RequestCounterpartyMismatch(bytes32 tradeRequestId, address requester, address deploymentCounterparty);
+    error UnknownOffering(bytes32 definitionId, uint256 version);
     error InvalidProductIndication(address productIndication, bytes32 indicationId);
     error InvalidIndicationStatus(address productIndication, IProductIndication.IndicationStatus status);
     error UnsupportedIndicationCategory(address productIndication, bytes32 indicationCategory);
 
-    constructor(address client_, address productRegistry_, IClientRegistry clientRegistry_) {
-        client = client_;
+    constructor(address participant_, address productRegistry_, IParticipantRegistry participantRegistry_) {
+        participant = participant_;
         productRegistry = IProductDefinitionRegistry(productRegistry_);
-        clientRegistry = clientRegistry_;
-        tradingContractFactory = ITradingContractDirectory(msg.sender);
+        participantRegistry = participantRegistry_;
     }
 
-    modifier onlyTrader() {
-        if (msg.sender != client && !isOperator[msg.sender]) revert NotClient(msg.sender);
+    modifier onlyParticipant() {
+        if (msg.sender != participant) revert NotParticipant(msg.sender);
         _;
     }
 
-    /// @notice Authorize an application to manage this client's indications, requests and issuance.
-    function setOperator(address operator, bool allowed) external {
-        if (msg.sender != client) revert NotClient(msg.sender);
+    modifier onlyTrader() {
+        if (msg.sender != participant && !isOperator[msg.sender]) revert NotParticipant(msg.sender);
+        _;
+    }
+
+    /// @notice Authorize an application to manage this participant's indications, requests and issuance.
+    function setOperator(address operator, bool allowed) external onlyParticipant {
         isOperator[operator] = allowed;
         emit OperatorSet(operator, allowed);
     }
 
-    /// @notice Publish this client's choice of indication for one current product revision.
+    /// @notice Publish one definition revision or update the legal resource used for its next offers.
+    function setOffering(bytes32 definitionId, uint256 version, address legalDocument) external onlyParticipant {
+        _requireActiveDefinition(definitionId, version);
+        _requireActiveParticipant(participant, definitionId);
+        ProductLib.finalizedLegalDocumentationHash(legalDocument);
+        ProductOffering storage offering = offerings[definitionId][version];
+        if (offering.currentLegalDocument == address(0)) offeringRevisions.push(OfferingRevision(definitionId, version));
+        if (offering.currentLegalDocument == legalDocument) return;
+        offering.currentLegalDocument = legalDocument;
+        emit OfferingPublished(definitionId, version, legalDocument);
+    }
+
+    /// @notice Enumerate published revisions using offeringRevisions(index), including historical revisions.
+    function offeringCount() external view returns (uint256) {
+        return offeringRevisions.length;
+    }
+
+    /// @notice Authorize or remove a counterparty for this revision, independently of other offerings.
+    function setOfferingParticipant(bytes32 definitionId, uint256 version, address party, bool allowed) external onlyParticipant {
+        _requireOffering(definitionId, version);
+        EnumerableSet.AddressSet storage whitelist = _whitelists[definitionId][version];
+        if (allowed) {
+            _requireActiveParticipant(party, definitionId);
+            if (!whitelist.add(party)) return;
+        } else if (!whitelist.remove(party)) return;
+        emit OfferingParticipantSet(definitionId, version, party, allowed);
+    }
+
+    /// @notice Return all addresses on the whitelist, including participants whose registry status later changed.
+    function offeringParticipants(bytes32 definitionId, uint256 version) external view returns (address[] memory) {
+        return _whitelists[definitionId][version].values();
+    }
+
+    /// @inheritdoc IProductOffering
+    function isEligibleCounterparty(bytes32 definitionId, uint256 version, address party) external view override returns (bool) {
+        return _isOfferingParticipant(definitionId, version, party)
+            && participantRegistry.isActiveProgram(address(this), address(productRegistry))
+            && participantRegistry.isActiveParticipant(participant);
+    }
+
+    /// @notice Publish this participant's choice of indication for one current product revision.
     function setProductIndication(bytes32 definitionId, uint256 expectedVersion, address productIndication, bytes32 indicationId)
         external onlyTrader
     {
         _requireActiveDefinition(definitionId, expectedVersion);
-        _requireEligible(client, definitionId);
+        _requireActiveParticipant(participant, definitionId);
+        _requireOffering(definitionId, expectedVersion);
         if (indicationId == bytes32(0) || !productIndication.supportsInterface(type(IProductIndication).interfaceId)) {
             revert InvalidProductIndication(productIndication, indicationId);
         }
@@ -110,18 +164,22 @@ contract TradingContract is ReentrancyGuard {
         if (!factory.isAcceptedIndicationCategory(category)) revert UnsupportedIndicationCategory(productIndication, category);
         // Check that the selected indication can resolve its XML part at assignment time.
         indication.partIdForIndication(indicationId);
-        ProductIndicationAssignment storage current = _indications[definitionId];
-        if (current.definitionVersion == expectedVersion && current.productIndication == productIndication
-            && current.indicationId == indicationId) return;
-        _indications[definitionId] = ProductIndicationAssignment(expectedVersion, productIndication, indicationId);
+        ProductOffering storage offering = offerings[definitionId][expectedVersion];
+        if (offering.productIndication == productIndication && offering.indicationId == indicationId) return;
+        _lastIndicationVersion[definitionId] = expectedVersion;
+        offering.productIndication = productIndication;
+        offering.indicationId = indicationId;
         emit ProductIndicationAssigned(definitionId, expectedVersion, productIndication, indicationId);
     }
 
     /// @notice Remove the desk's assignment even after a definition or eligibility change.
     function clearProductIndication(bytes32 definitionId) external onlyTrader {
-        uint256 version = _indications[definitionId].definitionVersion;
+        uint256 version = _lastIndicationVersion[definitionId];
         if (version == 0) return;
-        delete _indications[definitionId];
+        ProductOffering storage offering = offerings[definitionId][version];
+        delete offering.productIndication;
+        delete offering.indicationId;
+        delete _lastIndicationVersion[definitionId];
         emit ProductIndicationCleared(definitionId, version);
     }
 
@@ -129,31 +187,32 @@ contract TradingContract is ReentrancyGuard {
     function productIndicationOfDefinition(bytes32 definitionId)
         external view returns (address productIndication, bytes32 indicationId, uint256 partId)
     {
-        ProductIndicationAssignment storage assignment = _indications[definitionId];
-        if (assignment.productIndication == address(0) || assignment.definitionVersion != productRegistry.productDefinitionState(definitionId).version) {
-            return (address(0), bytes32(0), 0);
-        }
-        productIndication = assignment.productIndication;
-        indicationId = assignment.indicationId;
+        uint256 version = _lastIndicationVersion[definitionId];
+        if (version == 0 || version != productRegistry.productDefinitionState(definitionId).version) return (address(0), bytes32(0), 0);
+        ProductOffering storage offering = offerings[definitionId][version];
+        productIndication = offering.productIndication;
+        indicationId = offering.indicationId;
         partId = IProductIndication(productIndication).partIdForIndication(indicationId);
     }
 
-    /// @notice Send a request from this client's address to another participant's trading contract.
+    /// @notice Send a request from this participant's address to another participant's program.
     function sendTradeRequest(
         address recipientDesk, bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external onlyTrader returns (bytes32 tradeRequestId) {
         return _recipient(recipientDesk).createTradeRequest(productDefinitionId, expectedVersion, productPayload);
     }
 
-    /// @notice Receive a request directly from a participating client or from its canonical trading contract.
+    /// @notice Receive a request directly from a registered participant or from one of its active programs.
     function createTradeRequest(bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload)
         external returns (bytes32 tradeRequestId)
     {
+        _requireActiveProgram(address(this));
         address requester = _requester();
-        if (requester == client) revert SelfRequest();
+        if (requester == participant) revert SelfRequest();
         _requireActiveDefinition(productDefinitionId, expectedVersion);
-        _requireEligible(requester, productDefinitionId);
-        _requireEligible(client, productDefinitionId);
+        _requireActiveParticipant(participant, productDefinitionId);
+        _requireOffering(productDefinitionId, expectedVersion);
+        _requireOfferingCounterparty(productDefinitionId, expectedVersion, requester);
 
         tradeRequestId = keccak256(abi.encode(block.chainid, address(this), ++_nonce));
         _requests[tradeRequestId] = TradeRequest({
@@ -169,7 +228,7 @@ contract TradingContract is ReentrancyGuard {
         emit TradeRequested(productDefinitionId, requester, tradeRequestId);
     }
 
-    /// @notice Withdraw the client's outbound request through its own trading contract.
+    /// @notice Withdraw the participant's outbound request through its own program.
     function withdrawSentTradeRequest(address recipientDesk, bytes32 tradeRequestId) external onlyTrader {
         _recipient(recipientDesk).withdrawTradeRequest(tradeRequestId);
     }
@@ -187,7 +246,7 @@ contract TradingContract is ReentrancyGuard {
     }
 
     /// @notice Create a product for one or more requests of the same definition revision.
-    /// @dev The issuer supplies the deployment payload. The parties agree on the final terms in the product.
+    /// @dev A bilateral factory identifies the deployment counterparty. Every request must come from that participant.
     function issueProductForRequests(
         bytes32[] calldata tradeRequestIds, bytes calldata productPayload
     ) external onlyTrader nonReentrant returns (address product) {
@@ -195,6 +254,11 @@ contract TradingContract is ReentrancyGuard {
         TradeRequest storage first = _activeRequest(tradeRequestIds[0]);
         bytes32 definitionId = first.productDefinitionId;
         uint256 version = first.productDefinitionVersion;
+        address factory = productRegistry.getProductFactoryByDefinitionId(definitionId);
+        bool bilateral = IProductFactory(factory).supportsInterface(type(IBilateralProductFactory).interfaceId);
+        address counterparty = bilateral
+            ? IBilateralProductFactory(factory).deploymentCounterparty(productPayload)
+            : address(0);
         for (uint256 i; i < tradeRequestIds.length; ++i) {
             bytes32 id = tradeRequestIds[i];
             TradeRequest storage request = _requests[id];
@@ -202,7 +266,10 @@ contract TradingContract is ReentrancyGuard {
             if (request.productDefinitionId != definitionId || request.productDefinitionVersion != version) {
                 revert MismatchedRequest(id);
             }
-            _requireEligible(request.requester, definitionId);
+            if (bilateral && request.requester != counterparty) {
+                revert RequestCounterpartyMismatch(id, request.requester, counterparty);
+            }
+            _requireOfferingCounterparty(definitionId, version, request.requester);
             _close(id, request, TradeRequestStatus.Fulfilled);
         }
         product = productRegistry.issueProduct(definitionId, version, productPayload);
@@ -218,6 +285,7 @@ contract TradingContract is ReentrancyGuard {
         bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external onlyTrader nonReentrant returns (address product) {
         _requireActiveDefinition(productDefinitionId, expectedVersion);
+        _requireOffering(productDefinitionId, expectedVersion);
         return productRegistry.issueProduct(productDefinitionId, expectedVersion, productPayload);
     }
 
@@ -238,19 +306,37 @@ contract TradingContract is ReentrancyGuard {
     }
 
     function _requester() private view returns (address) {
-        address principal = tradingContractFactory.clientOf(msg.sender);
-        if (principal != address(0)) return principal;
-        if (tradingContractFactory.tradingContractOf(msg.sender) == address(0)) revert UnknownTradingContract(msg.sender);
+        address principal = participantRegistry.participantOfProgram(msg.sender);
+        if (principal != address(0)) {
+            _requireActiveProgram(msg.sender);
+            return principal;
+        }
         return msg.sender;
     }
 
-    function _recipient(address desk) private view returns (TradingContract) {
-        if (tradingContractFactory.clientOf(desk) == address(0)) revert UnknownTradingContract(desk);
-        return TradingContract(desk);
+    function _recipient(address program) private view returns (TradeableProductProgram) {
+        _requireActiveProgram(program);
+        return TradeableProductProgram(program);
     }
 
-    function _requireEligible(address party, bytes32 definitionId) private view {
-        if (!clientRegistry.isEligibleClient(party, definitionId)) revert ClientNotEligible(party, definitionId);
+    function _requireActiveProgram(address program) private view {
+        if (!participantRegistry.isActiveProgram(program, address(productRegistry))) revert UnknownProgram(program);
+    }
+
+    function _requireOffering(bytes32 definitionId, uint256 version) private view {
+        if (offerings[definitionId][version].currentLegalDocument == address(0)) revert UnknownOffering(definitionId, version);
+    }
+
+    function _requireOfferingCounterparty(bytes32 definitionId, uint256 version, address party) private view {
+        if (!_isOfferingParticipant(definitionId, version, party)) revert ParticipantNotEligible(party, definitionId);
+    }
+
+    function _isOfferingParticipant(bytes32 definitionId, uint256 version, address party) private view returns (bool) {
+        return _whitelists[definitionId][version].contains(party) && participantRegistry.isActiveParticipant(party);
+    }
+
+    function _requireActiveParticipant(address party, bytes32 definitionId) private view {
+        if (!participantRegistry.isActiveParticipant(party)) revert ParticipantNotEligible(party, definitionId);
     }
 
     function _requireActiveDefinition(bytes32 definitionId, uint256 expectedVersion) private view {

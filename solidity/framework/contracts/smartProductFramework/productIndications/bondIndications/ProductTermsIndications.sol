@@ -7,7 +7,7 @@ import {IQuoteVersion} from "../IQuoteVersion.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
 /**
- * @title CurveIndications
+ * @title ProductTermsIndications
  * @notice Example indication contract managing quote curves.
  *
  * @dev Publishing a curve replaces its active quote set. Quotes omitted from
@@ -17,7 +17,7 @@ import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
  *
  * @author Raphael Prandtl
  */
-contract CurveIndications is AbstractProductIndication, IActiveQuotes, IQuoteVersion {
+contract ProductTermsIndications is AbstractProductIndication, IActiveQuotes, IQuoteVersion {
     // ------------------------------ Constants ------------------------------ */
 
     /// @notice Indication category exposed by this contract.
