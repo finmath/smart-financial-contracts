@@ -22,9 +22,10 @@
   The bond's `FixedRateBondSchemas` supplies both JSON descriptors and a shared
   glossary reference. Requests and issuance also accept product-specific ABI payloads
   when the factory has no schema provider.
-- Removing `productPayloadSchema()` changes the ERC-165 ID of `IProductFactory`
-  from `0xfb9b25c1` to `0xb019a497`. Custom factories must advertise the new ID
-  in `supportsInterface` before they can be registered with the updated registry.
+- The product deployment tuple now includes the issuing program. This changes
+  the ERC-165 ID of `IProductFactory` from PR #155's `0xb019a497` to
+  `0xb1494e03`. Custom factories must implement the updated `deployProduct`
+  signature and advertise the new ID in `supportsInterface`.
 - The linked `FixedRateBondSpec` validates terms and coupon schedules once per issuance. The bond
   calculates the amount due and provides its document views.
   `FixedRateBondCouponSettlement` handles coupon payment requests and outcomes.

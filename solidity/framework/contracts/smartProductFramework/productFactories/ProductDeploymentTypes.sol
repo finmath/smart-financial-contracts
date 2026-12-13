@@ -11,6 +11,7 @@ pragma solidity ^0.8.24;
 /**
  * @notice Product-independent deployment context assembled by the product registry.
  * @param productRegistry              Product registry initiating the deployment.
+ * @param issuingProgram               Program through which the provider issued this product.
  * @param productProvider              Provider of the product.
  * @param productDefinitionId          Product definition used for the deployment.
  * @param productDefinitionVersion     Version of the product definition at deployment.
@@ -18,6 +19,7 @@ pragma solidity ^0.8.24;
  */
     struct CommonDeploymentParams {
         address productRegistry;
+        address issuingProgram;
         address productProvider;
         bytes32 productDefinitionId;
         uint256 productDefinitionVersion;

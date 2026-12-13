@@ -5,7 +5,7 @@ import { AbiCoder, id, keccak256, parseUnits, toUtf8Bytes, toUtf8String, ZeroAdd
 import { loadProductForm } from "../client/productForm.js";
 import { deployFixedRateBondDemo, encodeBondPayload, encodeBondTradeData, eventArgs } from "./helpers/fixedRateBondDemo.js";
 
-const PRODUCT_FACTORY_INTERFACE_ID = "0xb019a497";
+const PRODUCT_FACTORY_INTERFACE_ID = "0xb1494e03";
 const PRODUCT_SCHEMAS_INTERFACE_ID = "0xd28593f7";
 const GLOSSARY_TYPE = id("SPF:PARAMETER_GLOSSARY:V1");
 

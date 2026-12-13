@@ -241,9 +241,29 @@ describe("FixedRateBond with local demo integrations", function () {
             .to.be.revertedWithCustomError(bond, "InvalidTradeStatus");
     });
 
+    it("checks the actual buyer at issuance and offer, and settles after the program is deactivated", async function () {
+        const { issuerDesk, definitionId, definitionVersion, issuer, buyer, bond, token } = f;
+        const allowBuyer = allowed => issuerDesk.setOfferingParticipant(definitionId, definitionVersion, buyer.address, allowed);
+        await allowBuyer(false);
+        await expect(issuerDesk.issueProduct(definitionId, definitionVersion, f.payload))
+            .to.be.revertedWithCustomError(bond, "BuyerNotEligible").withArgs(buyer.address);
+        const offer = (await f.tradeArguments()).slice(1);
+        await expect(bond.connect(issuer).inceptTrade(...offer))
+            .to.be.revertedWithCustomError(bond, "BuyerNotEligible").withArgs(buyer.address);
+
+        await allowBuyer(true);
+        await f.agree();
+        await allowBuyer(false);
+        await f.participants.connect(issuer).setProgramActive(issuerDesk.target, false);
+        await paySuccessfulAttempt(await startAssetAttempt(token, "issuance after program deactivation"));
+        expect(await bond.positionState()).to.equal(POSITION.outstanding);
+        expect(await token.balanceOf(buyer.address)).to.equal(3n);
+    });
+
     it("pins the first successful offer's legal documentation for the lifetime of the bond", async function () {
         const { ethers, issuer, bond, documentation } = f;
         const offeredBond = bond.connect(issuer);
+        const publish = resource => f.issuerDesk.setOffering(f.definitionId, f.definitionVersion, resource.target);
         const first = await f.tradeArguments();
         for (const address of [ZeroAddress, issuer.address, f.token.target]) {
             const data = encodeBondTradeData(address, f.offeredTermsHash);
@@ -253,9 +273,10 @@ describe("FixedRateBond with local demo integrations", function () {
 
         const Resource = await ethers.getContractFactory("TextResource", issuer);
         const type = await documentation.resourceType();
-        const amendedBytes = toUtf8Bytes(f.documentationText + " Interest is due semiannually.");
+        const mediaType = await documentation.mediaType();
+        const amendedBytes = toUtf8Bytes(f.documentationText + "\n<!-- Interest is due semiannually. -->");
         const amendedHash = keccak256(amendedBytes);
-        const amended = await Resource.deploy(issuer.address, type, "text/plain", "0x", amendedHash);
+        const amended = await Resource.deploy(issuer.address, type, mediaType, "0x", amendedHash);
         await amended.waitForDeployment();
         const amendedData = encodeBondTradeData(amended.target, f.agreementHash(amendedHash));
         const amendedOffer = [issuer.address, f.buyer.address, amendedData, ...first.slice(4)];
@@ -266,24 +287,29 @@ describe("FixedRateBond with local demo integrations", function () {
         await amended.appendChunk(amendedBytes);
         await amended.finalize(amendedHash);
 
-        await offeredBond.inceptTrade(...first.slice(1));
-        await expect(offeredBond.inceptTrade(...amendedOffer)).to.be.revertedWithCustomError(bond, "InvalidTradeStatus");
-        await offeredBond.cancelTrade(...first);
+        await publish(amended);
+        await expect(offeredBond.inceptTrade(...first.slice(1)))
+            .to.be.revertedWithCustomError(bond, "UnexpectedLegalDocumentation").withArgs(amended.target, documentation.target);
+        expect(await bond.legalDocumentation()).to.equal(ZeroAddress);
+        await offeredBond.inceptTrade(...amendedOffer);
+        await publish(documentation);
+        await offeredBond.cancelTrade(first[0], ...amendedOffer);
         const canceledRevision = await bond.stateVersion();
-        const documentationHash = keccak256(await documentation.content());
-        const copy = await Resource.deploy(issuer.address, type, "text/plain", await documentation.content(), documentationHash);
+        const copy = await Resource.deploy(issuer.address, type, mediaType, amendedBytes, amendedHash);
         await copy.waitForDeployment();
-        for (const [other, reviewedHash] of [[amended, f.agreementHash(amendedHash)], [copy, f.offeredTermsHash]]) {
+        for (const [other, reviewedHash] of [[documentation, f.offeredTermsHash], [copy, f.agreementHash(amendedHash)]]) {
             const data = encodeBondTradeData(other.target, reviewedHash);
             await expect(offeredBond.inceptTrade(issuer.address, f.buyer.address, data, ...first.slice(4)))
-                .to.be.revertedWithCustomError(bond, "LegalDocumentationAlreadySet").withArgs(documentation.target, other.target);
+                .to.be.revertedWithCustomError(bond, "LegalDocumentationAlreadySet").withArgs(amended.target, other.target);
         }
-        expect(await bond.legalDocumentation()).to.equal(documentation.target);
-        expect(await bond.legalDocumentationHash()).to.equal(documentationHash);
-        expect(await bond.termsHash()).to.equal(f.offeredTermsHash);
+        expect(await bond.legalDocumentation()).to.equal(amended.target);
+        expect(await bond.legalDocumentationHash()).to.equal(amendedHash);
+        expect(await bond.termsHash()).to.equal(f.agreementHash(amendedHash));
         expect(await bond.tradeStatus()).to.equal(TRADE.cancelled);
         expect(await bond.tradeId()).to.equal(first[0]);
         expect(await bond.stateVersion()).to.equal(canceledRevision);
+        const reoffer = await eventArgs(await offeredBond.inceptTrade(...amendedOffer), bond, "TradeIncepted");
+        expect(reoffer.tradeId).not.to.equal(first[0]);
     });
 
     it("requires fresh confirmations across reoffers using the same legal documentation", async function () {

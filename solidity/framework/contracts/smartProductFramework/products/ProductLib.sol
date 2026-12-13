@@ -30,6 +30,7 @@ library ProductLib {
         if (common.productRegistry == address(0)) {
             revert ZeroAddress("productRegistry");
         }
+        if (common.issuingProgram == address(0)) revert ZeroAddress("issuingProgram");
         if (common.productProvider == address(0)) {
             revert ZeroAddress("productProvider");
         }

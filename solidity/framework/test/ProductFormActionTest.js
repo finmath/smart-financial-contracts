@@ -62,7 +62,9 @@ describe("Product form action availability", function () {
         const buyerSuspended = await actions(requestId);
         expect(buyerSuspended.map(entry => entry.action.status)).to.deep.equal(["blocked", "available", "blocked"]);
         expect(buyerSuspended[2].action.checks.requester).to.include({ status: "blocked", address: f.buyer.address });
-        await f.issuerDesk.issueProduct.staticCall(f.definitionId, f.definitionVersion, f.payload);
+        // The form has no buyer until a payload is supplied. The bond checks the buyer in that payload.
+        await expect(f.issuerDesk.issueProduct(f.definitionId, f.definitionVersion, f.payload))
+            .to.be.revertedWithCustomError(f.bond, "BuyerNotEligible").withArgs(f.buyer.address);
 
         await f.participants.setParticipantStatus(f.buyer.address, 2);
         await f.participants.setParticipantStatus(f.issuer.address, 3);

@@ -34,6 +34,8 @@ abstract contract AbstractProduct is IProduct, IXMLRepresentableState {
     /// @inheritdoc IProduct
     address public immutable override productRegistry;
     /// @inheritdoc IProduct
+    address public immutable override issuingProgram;
+    /// @inheritdoc IProduct
     address public immutable override productProvider;
     /// @inheritdoc IProduct
     bytes32 public immutable override productDefinitionId;
@@ -78,6 +80,7 @@ abstract contract AbstractProduct is IProduct, IXMLRepresentableState {
 
         productFactory = msg.sender;
         productRegistry = common.productRegistry;
+        issuingProgram = common.issuingProgram;
         productProvider = common.productProvider;
         productDefinitionId = common.productDefinitionId;
         productDefinitionVersion = common.productDefinitionVersion;

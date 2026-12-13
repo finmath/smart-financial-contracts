@@ -268,6 +268,7 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         product = factory.deployProduct(ProductDeploymentParams({
             common: CommonDeploymentParams({
                 productRegistry: address(this),
+                issuingProgram: msg.sender,
                 productProvider: provider,
                 productDefinitionId: productDefinitionId,
                 productDefinitionVersion: expectedVersion,
