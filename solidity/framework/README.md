@@ -16,7 +16,7 @@ deploys the framework, funds two wallets and settles a requested FX trade on a l
 
 ## Components and interfaces
 
-[![Participants, trading programs and product definitions for fixed-rate bonds and FX spot trades](doc/smart-product-framework-attributes-target.png)](doc/smart-product-framework-attributes-target.png)
+[![Participants, trading programs and product definitions for fixed-rate bonds and FX spot trades](doc/smart-product-framework.png)](doc/smart-product-framework.png)
 
 An active participant can run several programs or request trades directly.
 Each program publishes its offerings and stores its incoming requests. Several
@@ -24,7 +24,7 @@ requests for the same definition revision can be fulfilled by one issued product
 
 Each definition revision pairs a factory with a finalized ERC-8100 XML template.
 Bonds and FX instances pin that template at deployment and the offering's legal
-document at their first successful inception. [PlantUML source](doc/smart-product-framework-attributes-target.puml) · [Design notes and earlier diagrams](doc/trading-programs.md)
+document at their first successful inception. [PlantUML source](doc/smart-product-framework.puml) · [Design notes](doc/trading-programs.md)
 
 ## Build and test
 

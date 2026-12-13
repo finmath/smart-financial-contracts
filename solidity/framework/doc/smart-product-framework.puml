@@ -133,6 +133,8 @@ package "Product Definitions (Smart Financial Contracts)" as PkgDefinitions {
   }
 
   package "FixedRateBond" as PkgBond #EFF4F8 {
+    class " " as BondTop #transparent;line:transparent
+
     class "FixedRateBondFactory" as Factory <<contract>> {
       {field} acceptedIndicationCategory : bytes32 = keccak256("CURVE")
       schemaProvider : address
@@ -168,6 +170,8 @@ package "Product Definitions (Smart Financial Contracts)" as PkgDefinitions {
   }
 
   package "FX Spot Trade" as PkgFX #EFF4F8 {
+    class " " as FxTop #transparent;line:transparent
+
     class "FxSpotTradeProductFactory" as FxFactory <<contract>> {
       settlementRouter : address {readOnly}
     }
@@ -232,6 +236,14 @@ DefinitionsTop -[hidden]down- Registry
 Directory -[hidden]right- Program
 Program -[hidden]right- Registry
 ProductBase -[hidden]right- FactoryType
+
+' Keep the two product package tabs aligned below the shared contracts.
+BondTop -[hidden]right- FxTop
+BondTop -[hidden]down- Factory
+BondTop -[hidden]down- Indications
+FxTop -[hidden]down- FxFactory
+ProductBase -[hidden]down- BondTop
+FactoryType -[hidden]down- FxTop
 
 legend bottom
   <color:#79499B><b>Purple links</b></color> show relationships introduced since PR #155.

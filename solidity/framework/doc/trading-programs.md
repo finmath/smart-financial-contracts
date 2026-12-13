@@ -2,7 +2,7 @@
 
 ## Trading programs and offerings
 
-[Framework UML diagram](smart-product-framework-attributes-target.png) · [PlantUML source](smart-product-framework-attributes-target.puml) · [PR #155 baseline](smart-product-framework-attributes-pr155.png)
+[Framework UML diagram](smart-product-framework.png) · [PlantUML source](smart-product-framework.puml)
 
 - `ProductTermsIndications` bleibt ein Info-Service für unverbindliche Konditionen. Ein Klick auf eine Indikation kann das Anfrageformular in der GUI vorbelegen.
 - **RENAME** `CurveIndications` → `ProductTermsIndications`.
@@ -107,13 +107,6 @@ is an existing point where the buyer is known and checked.
 The `automatic-product-payload-encoding` branch at `472e6e96a` implements two
 parts of the program proposal. The comparison with `main` below uses a separate
 revision. [PR #155](https://github.com/finmath/smart-financial-contracts/pull/155)
-
-Compare the key attributes diagrams for [main before PR #155](smart-product-framework-attributes.png)
-and [PR #155](smart-product-framework-attributes-pr155.png). Purple links in
-the PR diagram show the desk's indication assignment and the factory's optional
-schema provider with its parameter glossary. [PR diagram source](smart-product-framework-attributes-pr155.puml)
-
-Earlier diagrams for main include the [attribute view (SVG)](smart-product-framework-attributes.svg) · [attribute source](smart-product-framework-attributes.puml) · [components and interfaces](smart-product-framework-components.svg) · [component source](smart-product-framework-components.puml).
 
 | Design question | What the branch implements |
 | --- | --- |
