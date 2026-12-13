@@ -242,6 +242,34 @@ describe("FixedRateBond with local demo integrations", function () {
             .to.be.revertedWithCustomError(bond, "InvalidTradeStatus");
     });
 
+    it("finishes a pending bond sale across suspension and retirement of its offering", async function () {
+        const { issuerDesk, definitionId, definitionVersion, issuer, buyer, bond, token } = f;
+        const args = await f.tradeArguments();
+        await issuerDesk.setOfferingStatus(definitionId, definitionVersion, 2); // Suspended
+        await bond.connect(issuer).inceptTrade(...args.slice(1));
+        await issuerDesk.setOfferingStatus(definitionId, definitionVersion, 3); // Retired
+        await bond.connect(buyer).confirmTrade(...args);
+        await paySuccessfulAttempt(await startAssetAttempt(token, "delivery after retirement"));
+        expect(await bond.positionState()).to.equal(POSITION.outstanding);
+        for (const [index, coupon] of (await bond.couponSchedule()).entries()) {
+            await advanceTo(f.ethers, coupon.paymentDate);
+            await paySuccessfulAttempt(await startCoupon(index));
+        }
+        await authorizeRedemption();
+        await paySuccessfulAttempt(await startAssetAttempt(token, "redemption after retirement", true));
+        expect(await bond.positionState()).to.equal(POSITION.repaid);
+    });
+
+    it("prevents a new bond offer after retirement, including a replacement after cancellation", async function () {
+        const { issuerDesk, definitionId, definitionVersion, issuer, bond } = f;
+        const args = await f.tradeArguments();
+        await bond.connect(issuer).inceptTrade(...args.slice(1));
+        await issuerDesk.setOfferingStatus(definitionId, definitionVersion, 3);
+        await bond.connect(issuer).cancelTrade(...args);
+        await expect(bond.connect(issuer).inceptTrade(...args.slice(1)))
+            .to.be.revertedWithCustomError(bond, "OfferingNotActive").withArgs(definitionId, definitionVersion, 3);
+    });
+
     it("checks the actual buyer at issuance and offer, and settles after the program is deactivated", async function () {
         const { issuerDesk, definitionId, definitionVersion, issuer, buyer, bond, token } = f;
         const allowBuyer = allowed => issuerDesk.setOfferingParticipant(definitionId, definitionVersion, buyer.address, allowed);

@@ -107,6 +107,22 @@ describe("Indications owned by each trading desk", function () {
         expect(await indication.statePartXmlTemplate(current.partId)).to.equal("<Curve/>");
     });
 
+    it("preserves indication assignments across a pause and prevents reassignment after retirement", async function () {
+        const { issuerDesk, definitionId, definitionVersion, indications, issuer, terms } = await deployFixedRateBondDemo();
+        const curveId = await publishQuote(indications, issuer, terms, 350);
+        const assignment = [definitionId, definitionVersion, indications.target, curveId];
+        const active = 1n, suspended = 2n, retired = 3n;
+        await issuerDesk.setProductIndication(...assignment);
+        await issuerDesk.setOfferingStatus(definitionId, definitionVersion, suspended);
+        await issuerDesk.setOfferingStatus(definitionId, definitionVersion, active);
+        const current = await issuerDesk.productIndicationOfDefinition(definitionId);
+        expect(current.productIndication).to.equal(indications.target);
+        expect(current.indicationId).to.equal(curveId);
+        await issuerDesk.setOfferingStatus(definitionId, definitionVersion, retired);
+        await expect(issuerDesk.setProductIndication(...assignment))
+            .to.be.revertedWithCustomError(issuerDesk, "OfferingNotActive").withArgs(definitionId, definitionVersion, retired);
+    });
+
     it("requires a fresh assignment after a revision and allows a suspended participant to withdraw its indication", async function () {
         const { registry, definitionId, definitionVersion, issuerDesk, issuer, participants, indications,
             factory, termsResource, documentation, terms } = await deployFixedRateBondDemo();

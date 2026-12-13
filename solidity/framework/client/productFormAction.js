@@ -1,10 +1,16 @@
 import { getAddress } from "ethers";
 
 const definitionStatuses = ["Unknown", "Active", "Suspended", "Retired", "Archived"];
+const offeringStatuses = ["Unknown", "Active", "Suspended", "Retired"];
 const requestStatuses = ["Unknown", "Active", "Fulfilled", "Withdrawn", "Rejected", "Expired"];
 
 function check(allowed, reason) {
     return { status: allowed ? "available" : "blocked", reason };
+}
+
+function lifecycleCheck(subject, status, existingRequest) {
+    return check(status === "Active" || (existingRequest && status === "Suspended"),
+        `The ${subject} is ${status.toLowerCase()}.`);
 }
 
 function requestCheck(state, definitionId, version) {
@@ -21,16 +27,14 @@ function requestCheck(state, definitionId, version) {
 
 /** Availability of the desk/registry action for participant principals at the form's block. */
 export async function resolveProductAction({
-    participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, desk, currentLegalDocument, at
+    participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, desk, offering, at
 }) {
     const newRequest = kind === "tradeRequest";
     const existing = requestId != null;
     const actionKind = newRequest ? "tradeRequest" : existing ? "createForRequest" : "directCreation";
     const definitionStatus = definitionStatuses[Number(definition.status)] ?? "Unknown";
-    const checks = {
-        definition: check(definitionStatus === "Active" || (existing && definitionStatus === "Suspended"),
-            `The definition is ${definitionStatus.toLowerCase()}.`)
-    };
+    const offeringStatus = offering ? offeringStatuses[Number(offering.status)] ?? "Unknown" : null;
+    const checks = { definition: lifecycleCheck("definition", definitionStatus, existing) };
     if (existing) checks.request = requestCheck(requestState, definitionId, definition.version);
 
     const actor = actingParticipant == null ? null : getAddress(actingParticipant);
@@ -38,16 +42,18 @@ export async function resolveProductAction({
     const requester = newRequest ? actor :
         requestState?.productDefinitionId === definitionId.toLowerCase() ? requestState.requester : null;
     if (programSelection) checks.program = programSelection;
-    if (desk) {
-        checks.offering = check(currentLegalDocument != null, currentLegalDocument
-            ? "The program offers this definition revision." : "The program does not offer this definition revision.");
+    if (offering) {
+        checks.offering = offeringStatus === "Unknown"
+            ? check(false, "The program does not offer this definition revision.")
+            : lifecycleCheck("offering", offeringStatus, existing);
     }
 
     async function participant(role, address) {
         if (!address) return { status: "unchecked", address: null, reason: `The ${role} participant is unspecified.` };
         const active = await participants.isActiveParticipant(address, at);
         if (!active) return { address, ...check(false, `The ${role} is not active in the participant registry.`) };
-        if (role === "requester" && currentLegalDocument && !await desk.isEligibleCounterparty(definitionId, definition.version, address, at)) {
+        if (role === "requester" && offering && offeringStatus !== "Unknown" &&
+            !await desk.isEligibleCounterparty(definitionId, definition.version, address, at)) {
             return { address, ...check(false, "The requester is not eligible for this offering.") };
         }
         return { address, ...check(true, `The ${role} is active in the participant registry.`) };
@@ -74,5 +80,5 @@ export async function resolveProductAction({
     const decision = results.find(item => item.status === "blocked") ??
         results.find(item => item.status === "unchecked") ??
         check(true, "The desk and registry permit this action at the selected block.");
-    return { definitionStatus, action: { kind: actionKind, status: decision.status, reason: decision.reason, checks } };
+    return { definitionStatus, offeringStatus, action: { kind: actionKind, status: decision.status, reason: decision.reason, checks } };
 }

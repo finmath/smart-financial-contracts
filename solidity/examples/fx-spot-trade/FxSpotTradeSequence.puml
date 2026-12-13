@@ -73,6 +73,7 @@ PartyA -> Factory : createTrade(BaseToken, QuoteToken, PartyA, PartyB)
 Factory -> Factory : require caller is PartyA or PartyB
 else Direct creation through Party A's program
 PartyA -> Program : createProduct(id, version, abi.encode(BaseToken, QuoteToken, PartyB))
+Program -> Program : require Active offering
 Program -> Registry : createProduct(id, version, payload)
 Registry -> Factory : deployProduct(common, payload)
 end
@@ -123,8 +124,8 @@ loop Successive trades on this instance: one pending quote at a time
 PartyA -> Trade ++ : inceptTrade(\n  PartyA, PartyB, tradeData,\n  +BASE_QTY, -QUOTE_QTY, settlementData\n)
 Trade -> Trade : require no pending quote\nvalidate explicit fixed parties\nauthorize caller for PartyA\nvalidate nonzero, opposite-sign legs; reject int256 minimum
 opt Framework product
-Trade -> Program : check counterparty eligibility
 Trade -> Registry : check definition revision is current and Active
+Trade -> Program : require Active offering and eligible counterparty
 Trade -> Trade : verify reviewed legal resource address and hash\npin them on first successful inception
 end
 Trade -> Trade : generate next monotonic decimal tradeId\n("1", "2", ...; never reused)\nstore record under tradeId:\n  inceptor = PartyA, position = +BASE_QTY\n  paymentAmount = -QUOTE_QTY, textual terms\n  phase = Incepted\nset latest tradeId

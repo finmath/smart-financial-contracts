@@ -55,6 +55,32 @@ describe("Product form action availability", function () {
         expect(historical.action.status).to.equal("available");
     });
 
+    it("separates offering status from catalog status and counterparty eligibility at the selected block", async function () {
+        const requestId = await openRequest();
+        await f.issuerDesk.setOfferingStatus(f.definitionId, f.definitionVersion, 2);
+        const suspended = await actions(requestId);
+        for (const entry of suspended) {
+            expect(entry).to.include({ definitionStatus: "Active", offeringStatus: "Suspended",
+                currentLegalDocument: f.documentation.target });
+        }
+        expect(suspended.map(entry => entry.action.status)).to.deep.equal(["blocked", "blocked", "available"]);
+        expect(suspended[0].action.reason).to.match(/offering is suspended/i);
+        expect(suspended[0].action.checks.requester.status).to.equal("available");
+        await f.issuerDesk.createProductForRequests.staticCall([requestId], f.payload);
+
+        await f.issuerDesk.setOfferingStatus(f.definitionId, f.definitionVersion, 3);
+        const retired = await actions(requestId);
+        for (const entry of retired) {
+            expect(entry.offeringStatus).to.equal("Retired");
+            expect(entry.action.status).to.equal("blocked");
+            expect(entry.action.checks.offering.reason).to.match(/retired/i);
+        }
+        expect(retired[2].action.checks.request.reason).to.match(/expired/i);
+        const historic = await form({ kind: "deployment", requestId, blockTag: suspended[2].blockTag });
+        expect(historic.offeringStatus).to.equal("Suspended");
+        expect(historic.action.status).to.equal("available");
+    });
+
     it("checks the requester and provider only for the actions that require their eligibility", async function () {
         const requestId = await openRequest();
         const active = await actions(requestId);
@@ -104,11 +130,14 @@ describe("Product form action availability", function () {
 
     it("uses the selected active program when a provider runs several", async function () {
         const options = { kind: "deployment", actingParticipant: f.issuer.address, recipientDesk: null };
-        expect((await form(options)).recipientDesk).to.equal(f.issuerDesk.target);
+        expect(await form(options)).to.include({ recipientDesk: f.issuerDesk.target, offeringStatus: "Active" });
         const second = await createProgram(f.ethers, f.participants, f.issuer, f.registry);
-        expect((await form(options)).action.status).to.equal("unchecked");
+        const unselected = await form(options);
+        expect(unselected.action.status).to.equal("unchecked");
+        expect(unselected.offeringStatus).to.equal(null);
         const unpublished = await form({ ...options, recipientDesk: second.target });
         expect(unpublished.recipientDesk).to.equal(second.target);
+        expect(unpublished.offeringStatus).to.equal("Unknown");
         expect(unpublished.action.checks.offering.status).to.equal("blocked");
         expect(unpublished.currentLegalDocument).to.equal(null);
         await f.participants.connect(f.issuer).setProgramActive(second.target, false);

@@ -24,6 +24,7 @@ For each participant
 
 A published program has
 
+- an independent [offering status](../README.md#offering-lifecycle) per definition revision. Only the program controller can suspend, resume or retire an offering.
 - a whitelist of participants per offering. The `ParticipantRegistry` supplies active status. The program checks eligibility for the offering at request and fulfillment.
 - a list of offered product definitions from the shared `ProductDefinitionRegistry`
 - a reference to the current legal `TextResource` per offering. The same bond definition can be offered with updated documents. Each bond pins the address and hash at its first successful offer.

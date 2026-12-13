@@ -166,15 +166,16 @@ the issuer chooses the final terms, and only the later ERC-6123 exchange establi
 
 ### Action availability and submission
 
-Read `definitionStatus` together with `action.kind`, `action.status`,
-`action.reason` and `action.checks`. The table assumes the issuer's program
-offers the revision and the participants meet the offering's eligibility rules.
+Read `definitionStatus` and `offeringStatus` together with `action.kind`,
+`action.status`, `action.reason` and `action.checks`. Apply the table to both
+statuses. Both checks and the participants' eligibility checks must pass.
+Only definitions can be archived.
 
-| Definition | New request (`tradeRequest`) | Direct issue (`directCreation`) | Issue for request (`createForRequest`) |
+| Definition or offering | New request (`tradeRequest`) | Direct issue (`directCreation`) | Issue for request (`createForRequest`) |
 | --- | --- | --- | --- |
 | `Active` | Available | Available | Active request at the same desk for this revision |
 | `Suspended` | Blocked | Blocked | Active request at the same desk for this revision |
-| `Retired`, `Archived` | Blocked | Blocked | Blocked |
+| `Unknown`, `Retired`, `Archived` | Blocked | Blocked | Blocked |
 
 `actingParticipant` identifies the buyer on a request form. The buyer and issuer
 must be distinct active participants, and the issuer's offering must whitelist the
@@ -184,6 +185,9 @@ The issuer's program rechecks requesters at fulfillment. The bond checks the
 actual buyer named in the deployment payload. Missing participant information gives an `unchecked` check. A known
 failure takes precedence and yields `blocked`. Blocked forms can still be viewed.
 The contracts enforce the execution-time rules, including operator authority.
+A suspended offering permits the issuer to finish a sale on an existing bond.
+A retired offering blocks new and replacement offers. Pending offers may still
+be confirmed or cancelled, and delivery, coupons and redemption remain available.
 
 `blockTag` in the result is the mined block number used for the current form and
 `blockHash` is the hash observed for it. Reading by number gives a common height.

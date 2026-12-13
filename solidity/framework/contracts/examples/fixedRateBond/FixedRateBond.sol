@@ -287,12 +287,15 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
             revert BuyerNotEligible(buyer);
         }
         (address documentation, bytes32 supplied) = ProductLib.decodeOfferData(tradeData);
+        // Suspension lets a pending bond sale complete. Retirement prevents a fresh offer.
+        (address current,,, IProductOffering.OfferingStatus status) =
+            program.offerings(productDefinitionId, productDefinitionVersion);
+        if (status != IProductOffering.OfferingStatus.Active && status != IProductOffering.OfferingStatus.Suspended) {
+            revert IProductOffering.OfferingNotActive(productDefinitionId, productDefinitionVersion, status);
+        }
         bool firstOffer = legalDocumentation == address(0);
         _bindLegalDocumentation(documentation);
-        if (firstOffer) {
-            (address current,,) = program.offerings(productDefinitionId, productDefinitionVersion);
-            if (documentation != current) revert UnexpectedLegalDocumentation(current, documentation);
-        }
+        if (firstOffer && documentation != current) revert UnexpectedLegalDocumentation(current, documentation);
         agreedTermsHash = keccak256(abi.encode(economicTermsHash, legalDocumentationHash, assetToken, paymentContract));
         if (supplied != agreedTermsHash) revert TermsMismatch(agreedTermsHash, supplied);
 

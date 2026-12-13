@@ -292,6 +292,99 @@ describe("Product definitions and per-party trading", function () {
         expect(await bobDesk.offeringParticipants(definition, 2)).to.deep.equal([alice.address]);
     });
 
+    it("reserves offering status changes for the program owner and rejects Unknown as a target", async function () {
+        const definition = await publish("Local availability");
+        expect((await bobDesk.offerings(definition, 1)).status).to.equal(0n);
+        await expect(bobDesk.setOfferingStatus(definition, 1, ACTIVE))
+            .to.be.revertedWithCustomError(bobDesk, "UnknownOffering").withArgs(definition, 1);
+        await expect(bobDesk.setOffering(definition, 1, documentation.target))
+            .to.emit(bobDesk, "OfferingStatusChanged").withArgs(definition, 1, ACTIVE);
+        expect((await bobDesk.offerings(definition, 1)).status).to.equal(ACTIVE);
+        await bobDesk.setOperator(carol.address, true);
+        await expect(bobDesk.connect(carol).setOfferingStatus(definition, 1, SUSPENDED))
+            .to.be.revertedWithCustomError(bobDesk, "NotParticipant").withArgs(carol.address);
+        await expect(bobDesk.setOfferingStatus(definition, 1, 0))
+            .to.be.revertedWithCustomError(bobDesk, "InvalidOfferingStatusTransition").withArgs(ACTIVE, 0);
+        await expect(bobDesk.setOfferingStatus(definition, 1, ACTIVE)).not.to.emit(bobDesk, "OfferingStatusChanged");
+    });
+
+    it("suspends one offering while preserving permissions, other offerings and pending requests", async function () {
+        const definition = await publishBilateral("Retail");
+        const other = await publishBilateral("Wholesale");
+        const pending = await request(bobDesk, alice, definition);
+        await expect(bobDesk.setOfferingStatus(definition, 1, SUSPENDED))
+            .to.emit(bobDesk, "OfferingStatusChanged").withArgs(definition, 1, SUSPENDED);
+        const changed = await resource(keccak256(toUtf8Bytes("legal")), "text/plain", "Updated during suspension");
+        await bobDesk.setOffering(definition, 1, changed.target);
+        expect((await bobDesk.offerings(definition, 1)).status).to.equal(SUSPENDED);
+        expect(await bobDesk.isEligibleCounterparty(definition, 1, alice.address)).to.equal(true);
+        await expect(bobDesk.connect(alice).createTradeRequest(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, SUSPENDED);
+        await expect(bobDesk.createProduct(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, SUSPENDED);
+        await request(aliceDesk, bob, definition);
+        await request(bobDesk, alice, other);
+
+        expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([pending]);
+        await bobDesk.setOfferingParticipant(definition, 1, alice.address, false);
+        await expect(bobDesk.createProductForRequests([pending], "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "ParticipantNotEligible").withArgs(alice.address, definition);
+        await bobDesk.setOfferingParticipant(definition, 1, alice.address, true);
+        await bobDesk.createProductForRequests([pending], "0x");
+        expect((await bobDesk.tradeRequestState(pending)).status).to.equal(REQUEST.fulfilled);
+
+        await expect(bobDesk.setOfferingStatus(definition, 1, ACTIVE))
+            .to.emit(bobDesk, "OfferingStatusChanged").withArgs(definition, 1, ACTIVE);
+        await request(bobDesk, alice, definition);
+        await expect(bobDesk.createProduct(definition, 1, "0x")).to.emit(registry, "ProductCreated");
+    });
+
+    it("keeps local and catalog pauses independent when handling outstanding requests", async function () {
+        const definition = await publishBilateral("Overlapping pauses");
+        const pending = await request(bobDesk, alice, definition);
+        await bobDesk.setOfferingStatus(definition, 1, SUSPENDED);
+        await registry.setProductDefinitionStatus(definition, SUSPENDED);
+        await expect(bobDesk.setOfferingStatus(definition, 1, ACTIVE))
+            .to.be.revertedWithCustomError(registry, "ProductDefinitionNotActive").withArgs(definition, SUSPENDED);
+        await expect(bobDesk.createProductForRequests([pending], "0x")).to.emit(registry, "ProductCreated");
+        await registry.setProductDefinitionStatus(definition, ACTIVE);
+        await expect(bobDesk.createProduct(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, SUSPENDED);
+    });
+
+    it("retires an offering permanently, expires open requests and leaves the next revision independent", async function () {
+        const definition = await publishBilateral("Retiring offering");
+        const filled = await request(bobDesk, alice, definition);
+        await bobDesk.createProductForRequests([filled], "0x");
+        const pending = await request(bobDesk, alice, definition, 1n, "0x1234");
+        await bobDesk.setOfferingStatus(definition, 1, SUSPENDED);
+        await expect(bobDesk.setOfferingStatus(definition, 1, RETIRED))
+            .to.emit(bobDesk, "OfferingStatusChanged").withArgs(definition, 1, RETIRED);
+        expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([]);
+        expect((await bobDesk.tradeRequestState(filled)).status).to.equal(REQUEST.fulfilled);
+        const expired = await bobDesk.tradeRequestState(pending);
+        expect(expired.status).to.equal(REQUEST.expired);
+        expect(expired.productPayload).to.equal("0x1234");
+        await expect(bobDesk.createProductForRequests([pending], "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "InvalidTradeRequestStatus").withArgs(pending, REQUEST.expired);
+        await expect(bobDesk.connect(alice).createTradeRequest(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, RETIRED);
+        await expect(bobDesk.createProduct(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, RETIRED);
+        await expect(bobDesk.setOffering(definition, 1, documentation.target))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, RETIRED);
+        for (const status of [ACTIVE, SUSPENDED]) {
+            await expect(bobDesk.setOfferingStatus(definition, 1, status))
+                .to.be.revertedWithCustomError(bobDesk, "InvalidOfferingStatusTransition").withArgs(RETIRED, status);
+        }
+
+        await registry.updateProductDefinition(definition, components());
+        await offer(bobDesk, definition, alice, 2n);
+        await request(bobDesk, alice, definition, 2n);
+        expect((await bobDesk.offerings(definition, 1)).status).to.equal(RETIRED);
+        expect((await bobDesk.offerings(definition, 2)).status).to.equal(ACTIVE);
+    });
+
     it("rechecks both participants at request and creation time while preserving withdrawal", async function () {
         const definition = await publishBilateral("Current eligibility");
         const first = await request(bobDesk, alice, definition);

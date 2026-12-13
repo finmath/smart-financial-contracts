@@ -101,10 +101,41 @@ Use `activeProgramsOf(participant)` to discover programs and
 The participant can call `setProgramActive(program, false)` to deactivate a
 program and `program.setOperator(application, true)` to delegate trading actions.
 
-The provider publishes a revision with `program.setOffering(id, version, legalDocument)`.
+The provider offers a published definition revision with `program.setOffering(id, version, legalDocument)`.
 It can publish its own legal XSLT as a finalized `TextResource` or reuse one.
 Call `program.setOfferingParticipant(id, version, buyer, true)` to admit a buyer.
 Browse with `offeringCount()`, `offeringRevisions(index)`, and `offerings(id, version)`.
+
+### Offering lifecycle
+
+Each program stores one offering per definition ID and revision. The first
+`setOffering` activates it. Read `offerings(id, version)` for the legal document,
+indication address, indication ID and status. Only the controlling participant
+can call `setOfferingStatus(id, version, status)`. The program emits
+`OfferingStatusChanged` on first publication and each subsequent change.
+
+| Offering status | New request or direct creation | Fulfill an open request | New FX exchange |
+| --- | --- | --- | --- |
+| `Unknown` (0) | Unpublished | No | No |
+| `Active` (1) | Yes | Yes | Yes |
+| `Suspended` (2) | No | Yes | No |
+| `Retired` (3) | No | No | No |
+
+The catalog revision, program and participant checks still apply.
+`isEligibleCounterparty` checks admission separately from offering availability.
+During suspension, updating the document, whitelist or indication keeps the
+offering suspended. The active provider can resume it with `Active` while the
+current definition revision is active. Retirement is permanent
+for this program and revision. Open requests then report `Expired`, with their
+original payloads still available. A new revision needs its own offering.
+
+A bond created for a specific sale can still be offered during suspension.
+Retirement prevents further offers on that bond. Each exchange on a reusable
+FX instance requires an active offering, even if the instance was created
+from an earlier request. In both products, an open trade can still be confirmed
+or cancelled, and settlement of agreed obligations continues.
+
+### Indications and forms
 
 Each provider can publish an indication for a definition revision with
 `providerDesk.setProductIndication(id, version, indicationAddress, indicationId)`.
@@ -132,7 +163,7 @@ A deployment form with a `requestId` starts with the stored buyer inputs and the
 declared defaults. To use a current quote, the provider reviews an option and passes
 its complete `reference` as `selectedQuote`, including when there is just one
 option. The form returns the source of each suggested value, the
-`definitionStatus`, and the availability and reason for the requested `action`.
+`definitionStatus`, the selected program's `offeringStatus`, and the availability and reason for the requested `action`.
 Form fields and action availability use one mined block height. Replaying a saved
 quote also reads its original height to verify the publication and the desk's
 assignment. Guaranteeing a single-block snapshot during a chain reorganization
@@ -155,7 +186,7 @@ See the [form client](client/productForm.js) and
 3. The issuer calls `createProductForRequests(requestIds, productPayload)` on its
    own program. Each requester must still be eligible for the offering.
    The product registry deploys through the anchored factory and registers the
-   product. A provider can also create a product directly from an active definition through
+   product. A provider can also create a product directly from an active offering through
    its program's `createProduct(id, version, productPayload)`. A fulfilled
    request points to this instance. A newly created bond is still `Inactive`.
 4. The issuer makes an offer through the bond's ERC-6123 `inceptTrade` method.
@@ -217,10 +248,12 @@ Existing products and requests keep their original addresses and ABIs.
 | `issueProductForRequests` on the program | `createProductForRequests` |
 | Registry event `ProductIssued` | `ProductCreated` |
 | Product getter and deployment field `issuingProgram` | `originatingProgram` |
+| Three values returned by `offerings` | A fourth value, `status`, follows `indicationId` |
 | Form actions `directIssue` and `issueForRequest` | `directCreation` and `createForRequest` |
 
 Refresh client ABIs, named tuple fields and event filters together. The factory's
-`deployProduct` tuple types and ERC-165 ID are unchanged.
+`deployProduct` tuple types and ERC-165 ID are unchanged. The form returns
+`offeringStatus: null` when no program has been selected.
 
 ## History and licensing
 

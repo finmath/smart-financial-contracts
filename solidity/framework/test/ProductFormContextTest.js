@@ -60,6 +60,18 @@ describe("Product form source selection", function () {
         expect((await form({ symbolId: id("B") })).quoteSelection).to.include({ status: "unavailable", explicitlyRequested: true });
     });
 
+    it("keeps an assigned quote readable when the offering suspends new requests", async function () {
+        await assignQuotes([quote("FIXED", 350)]);
+        const options = { actingParticipant: f.buyer.address };
+        const active = await form(options);
+        await f.issuerDesk.setOfferingStatus(f.definitionId, f.definitionVersion, 2);
+        const suspended = await form(options);
+        expect(suspended.action.status).to.equal("blocked");
+        expect(suspended.quoteSelection.status).to.equal("selected");
+        expect(suspended.fields.interestRate).to.include({ value: "35000", source: "quote.couponRateBps" });
+        expect((await form({ ...options, blockTag: active.blockTag })).action.status).to.equal("available");
+    });
+
     it("requires the displayed reference for an explicit choice on new requests and direct creation", async function () {
         const { curves, curveId } = await assignQuotes([quote("FIXED", 350)]);
         const displayed = await form();

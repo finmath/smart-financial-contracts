@@ -31,7 +31,7 @@ mvn -f ../examples/fx-spot-trade/demo/pom.xml -Pframework-fx test
 
 ## Publishing an FX offering
 
-For an existing deployment, use a new `ParticipantRegistry` and a catalog pointing to it. The registry deploys the program code, and earlier programs lack the bilateral request check.
+For an existing deployment, use a new `ParticipantRegistry` and a catalog pointing to it. The registry deploys the program code, and earlier programs lack the offering lifecycle or bilateral request checks.
 
 1. Deploy `FxSpotTradeProductFactory(productRegistry)` with its `ProductLib` link. The factory deploys its own settlement router.
 2. The catalog administrator publishes a definition containing the factory and a finalized FX terms `TextResource`. Use `publishFxSpotTerms(publishText, factory)` to publish the XML fragment with the factory's required resource type.
@@ -53,7 +53,9 @@ await program.createProduct(id, version, payload);
 
 To request an instance, the other participant calls `createTradeRequest(id, version, requestBytes)` on the provider's program. The provider passes the resulting request ID to `createProductForRequests([requestId], payload)`. Every request used for that instance must belong to `otherParticipant`. Request bytes are non-binding and may be empty. The deployment payload fixes the token addresses, and the parties agree to exact amounts at inception and confirmation.
 
-Read the product address from the registry's `ProductCreated` event. Each payer approves the factory's `settlementRouter()` for the ERC-20 amount it owes. For each new trade either party calls `inceptTrade`, specifying the signed base and quote amounts from its own perspective. A positive amount is received and a negative amount is delivered. Each inception requires the instance's definition revision to be current and `Active` and the counterparty to remain eligible for that offering.
+Read the product address from the registry's `ProductCreated` event. Each payer approves the factory's `settlementRouter()` for the ERC-20 amount it owes. For each new trade either party calls `inceptTrade`, specifying the signed base and quote amounts from its own perspective. A positive amount is received and a negative amount is delivered. Each inception requires the current definition revision, an active definition and offering, and an eligible counterparty.
+
+Suspending an offering stops new exchanges on existing instances. The provider can still create an instance from an open request, but the parties must wait for reactivation to start trading. Retirement permanently closes the offering and expires its outstanding requests. Both actions leave confirmations and cancellations of open trades available.
 
 For the first trade, the inceptor reviews the offering's legal resource and encodes its address and content hash as the ERC-6123 `tradeData` string. The first successful inception pins those values for the instance's lifetime, even if the trade is cancelled. If the provider updates the legal resource on the same offering revision, later trades on the instance still use the pinned resource. Create a new instance to adopt the updated document.
 

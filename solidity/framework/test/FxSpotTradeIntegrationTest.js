@@ -151,6 +151,28 @@ describe("FX spot through a participant's program", function () {
             .to.be.revertedWithCustomError(fx, "CounterpartyNotEligible").withArgs(other.address);
     });
 
+    it("blocks new FX trades when the offering is suspended or retired but lets open trades close", async function () {
+        const fx = await createdProduct(program.createProduct(definitionId, 1, payload()));
+        const offer = order(dealer, other, -3, 7);
+        await fx.connect(dealer).inceptTrade(...offer);
+        await program.setOfferingStatus(definitionId, 1, 2); // Suspended
+        await base.connect(dealer).approve(router.target, 3);
+        await quote.connect(other).approve(router.target, 7);
+        await fx.connect(other).confirmTrade(await fx.tradeId(), ...offer);
+        expect(await base.balanceOf(other.address)).to.equal(3n);
+        expect(await quote.balanceOf(dealer.address)).to.equal(7n);
+
+        const next = order(other, dealer, 2, -5);
+        await expect(fx.connect(other).inceptTrade(...next))
+            .to.be.revertedWithCustomError(fx, "OfferingNotActive").withArgs(definitionId, 1, 2);
+        await program.setOfferingStatus(definitionId, 1, 1); // Active
+        await fx.connect(other).inceptTrade(...next);
+        await program.setOfferingStatus(definitionId, 1, 3); // Retired
+        await fx.connect(other).cancelTrade(await fx.tradeId(), ...next);
+        await expect(fx.connect(dealer).inceptTrade(...offer))
+            .to.be.revertedWithCustomError(fx, "OfferingNotActive").withArgs(definitionId, 1, 3);
+    });
+
     it("pins the reviewed legal resource on first inception, including after cancellation and document updates", async function () {
         const fx = await createdProduct(program.createProduct(definitionId, 1, payload()));
         const updated = await publisher(dealer)(await document.resourceType(), "application/xslt+xml",

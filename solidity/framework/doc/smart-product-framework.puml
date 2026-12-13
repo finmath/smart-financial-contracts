@@ -54,6 +54,7 @@ package "Trading" as PkgTrading {
     productRegistry : address
     participantRegistry : address
     isOperator : address → bool
+    setOfferingStatus(id, version, status)
     -- Program reads --
     offeringCount() : uint256
     offeringRevisions(index) : OfferingRevision
@@ -85,6 +86,7 @@ package "Trading" as PkgTrading {
     currentLegalDocument : address
     productIndication : address
     indicationId : bytes32
+    status : OfferingStatus
   }
 
   class "TextResource" as LegalDocument <<contract>> {
@@ -247,6 +249,7 @@ FactoryType -[hidden]down- FxTop
 legend bottom
   <color:#79499B><b>Purple links</b></color> show relationships introduced since PR #155.
   The program checks participant eligibility and the whitelist for each offering revision.
+  OfferingStatus = Unknown, Active, Suspended, Retired. New FX trades require an Active offering.
   1 = exactly one   |   0..1 = optional   |   0..* = any number   |   key → value = mapping
 endlegend
 @enduml
