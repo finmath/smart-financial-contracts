@@ -170,7 +170,7 @@ Read `definitionStatus` together with `action.kind`, `action.status`,
 `action.reason` and `action.checks`. The table assumes the issuer's program
 offers the revision and the participants meet the offering's eligibility rules.
 
-| Definition | New request (`tradeRequest`) | Direct issue (`directIssue`) | Issue for request (`issueForRequest`) |
+| Definition | New request (`tradeRequest`) | Direct issue (`directCreation`) | Issue for request (`createForRequest`) |
 | --- | --- | --- | --- |
 | `Active` | Available | Available | Active request at the same desk for this revision |
 | `Suspended` | Blocked | Blocked | Active request at the same desk for this revision |
@@ -198,14 +198,14 @@ client can submit them directly.
 
 ```js
 const payload = AbiCoder.defaultAbiCoder().encode(issueForm.schema.abiInputs, [{ terms, couponPeriods }]);
-await issuerDesk.issueProductForRequests([requestId], payload);
+await issuerDesk.createProductForRequests([requestId], payload);
 ```
 
 For direct issuance load `kind: "deployment"` without a `requestId`, then call
-`issuerDesk.issueProduct(definitionId, version, payload)`. The generic request
+`issuerDesk.createProduct(definitionId, version, payload)`. The generic request
 decoder expects the six-field request schema for the selected revision. A desk
 that holds an earlier request with a full deployment payload can still call
-`issueProductForRequests` with the final payload prepared separately.
+`createProductForRequests` with the final payload prepared separately.
 
 To enable generic rendering, publish the [parameter glossary](../../../resources/deployment/parameter-glossary.xml)
 once per chain and glossary version using the [publication helper](../../../resources/deployment/publish.js).

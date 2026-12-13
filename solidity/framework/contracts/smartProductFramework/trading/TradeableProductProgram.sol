@@ -13,7 +13,7 @@ import {IBilateralProductFactory} from "../productFactories/IBilateralProductFac
 import {IProductIndication} from "../productIndications/IProductIndication.sol";
 
 /// @notice One participant's program for publishing offerings and exchanging non-binding product requests.
-/// @dev The recipient stores the request. Issuance registers a product; both parties agree on its terms in the product.
+/// @dev The program stores requests and initiates product creation. The parties agree on terms in the product.
 contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     using EnumerableSet for EnumerableSet.AddressSet;
     using EnumerableSet for EnumerableSet.Bytes32Set;
@@ -98,7 +98,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         _;
     }
 
-    /// @notice Authorize an application to manage this participant's indications, requests and issuance.
+    /// @notice Authorize an application to manage this participant's indications, requests and product creation.
     function setOperator(address operator, bool allowed) external onlyParticipant {
         isOperator[operator] = allowed;
         emit OperatorSet(operator, allowed);
@@ -247,7 +247,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
 
     /// @notice Create a product for one or more requests of the same definition revision.
     /// @dev A bilateral factory identifies the deployment counterparty. Every request must come from that participant.
-    function issueProductForRequests(
+    function createProductForRequests(
         bytes32[] calldata tradeRequestIds, bytes calldata productPayload
     ) external onlyTrader nonReentrant returns (address product) {
         if (tradeRequestIds.length == 0) revert NoTradeRequests();
@@ -272,7 +272,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
             _requireOfferingCounterparty(definitionId, version, request.requester);
             _close(id, request, TradeRequestStatus.Fulfilled);
         }
-        product = productRegistry.issueProduct(definitionId, version, productPayload);
+        product = productRegistry.createProduct(definitionId, version, productPayload);
         for (uint256 i; i < tradeRequestIds.length; ++i) {
             bytes32 id = tradeRequestIds[i];
             _requests[id].product = product;
@@ -281,15 +281,15 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     }
 
     /// @notice Create a new product directly, without preceding requests.
-    function issueProduct(
+    function createProduct(
         bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external onlyTrader nonReentrant returns (address product) {
         _requireActiveDefinition(productDefinitionId, expectedVersion);
         _requireOffering(productDefinitionId, expectedVersion);
-        return productRegistry.issueProduct(productDefinitionId, expectedVersion, productPayload);
+        return productRegistry.createProduct(productDefinitionId, expectedVersion, productPayload);
     }
 
-    /// @notice Returns the original request, its effective status, and any product issued in response.
+    /// @notice Returns the original request, its effective status, and any product created in response.
     /// @dev Open requests expire on retirement or a new definition version. Their original payload remains readable.
     function tradeRequestState(bytes32 tradeRequestId) external view returns (TradeRequest memory state) {
         TradeRequest storage request = _requests[tradeRequestId];

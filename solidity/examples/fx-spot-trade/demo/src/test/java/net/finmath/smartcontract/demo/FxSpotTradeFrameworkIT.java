@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FxSpotTradeFrameworkIT {
     @Test
-    void issuesThroughTheProgramAndSettlesBothTransfersInOneConfirmation() throws Exception {
+    void createsProductThroughTheProgramAndSettlesBothTransfersInOneConfirmation() throws Exception {
         Path framework = Path.of(System.getProperty("demo.root")).resolve("../../framework").toAbsolutePath().normalize();
         var console = new ByteArrayOutputStream();
         try (LocalEvm chain = LocalEvm.startFramework(framework);
@@ -36,7 +36,7 @@ class FxSpotTradeFrameworkIT {
             assertTrue(chain.call(result.catalog(), "isRegisteredProduct", productAddress, Bool.class).getValue());
             assertTrue(chain.call(result.factory(), "isFactoryDeployedProduct", productAddress, Bool.class).getValue());
             assertTrue(chain.call(result.router(), "registeredTrade", productAddress, Bool.class).getValue());
-            assertEquals(new Address(result.program()), chain.call(result.product(), "issuingProgram", List.of(), Address.class));
+            assertEquals(new Address(result.program()), chain.call(result.product(), "originatingProgram", List.of(), Address.class));
             assertEquals(new Address(result.dealer()), chain.call(result.participantRegistry(), "participantOfProgram",
                     List.of(new Address(result.program())), Address.class));
             assertEquals(result.tradeId(), chain.call(result.product(), "tradeId", List.of(), Utf8String.class).getValue());
@@ -58,7 +58,7 @@ class FxSpotTradeFrameworkIT {
                     .map(match -> match.group(1)).toList();
             assertEquals(List.of("1", "2", "3", "4", "5"), stages);
             String transcript = tutorial.toLowerCase(Locale.ROOT);
-            assertTrue(transcript.contains(result.product().toLowerCase(Locale.ROOT)), "Show the issued FX contract");
+            assertTrue(transcript.contains(result.product().toLowerCase(Locale.ROOT)), "Show the FX contract address");
             assertTrue(transcript.contains(confirmation.getTransactionHash().toLowerCase(Locale.ROOT)), "Show the settlement receipt");
         }
     }

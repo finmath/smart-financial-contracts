@@ -9,7 +9,7 @@ separate Foundry projects.
 The maintained [fixed-rate bond example](contracts/examples/fixedRateBond/README.md)
 runs with the core Hardhat tests and uses an existing ERC-20 asset and a local
 payment adapter for delivery, coupon payments and redemption between participant wallets.
-The [framework FX example](contracts/examples/fxSpotTrade/README.md) issues reusable
+The [framework FX example](contracts/examples/fxSpotTrade/README.md) creates reusable
 bilateral instances and settles both token legs through the factory's PvP router.
 Its [Java walkthrough](contracts/examples/fxSpotTrade/README.md#run-the-java-walkthrough)
 deploys the framework, funds two wallets and settles a requested FX trade on a local chain.
@@ -20,7 +20,7 @@ deploys the framework, funds two wallets and settles a requested FX trade on a l
 
 An active participant can run several programs or request trades directly.
 Each program publishes its offerings and stores its incoming requests. Several
-requests for the same definition revision can be fulfilled by one issued product.
+requests for the same definition revision can be fulfilled by one product instance.
 
 Each definition revision pairs a factory with a finalized ERC-8100 XML template.
 Bonds and FX instances pin that template at deployment and the offering's legal
@@ -72,7 +72,7 @@ Their existing source copies in `representable-contract-state` remain available.
 | `contracts/erc8100/` | Representable-state interfaces and text resources |
 | `contracts/dvp/` | Settlement and decryption helpers |
 | [`contracts/examples/fixedRateBond/`](contracts/examples/fixedRateBond/README.md) | Fixed-rate bond issuance rules, factory, bond and coupon settlement with local demo adapters |
-| [`contracts/examples/fxSpotTrade/`](contracts/examples/fxSpotTrade/README.md) | FX issuance, per-offering admission and bilateral ERC-20 settlement |
+| [`contracts/examples/fxSpotTrade/`](contracts/examples/fxSpotTrade/README.md) | FX instance creation, per-offering admission and bilateral ERC-20 settlement |
 | `contracts/mocks/`, `test/` | Core framework, representation and settlement regression tests |
 | [`../examples/erc8100-products/`](../examples/erc8100-products/README.md) | Original bond and interest-rate-swap framework demos, with their own dependencies and tests |
 | [`../examples/fx-spot-trade/`](../examples/fx-spot-trade/README.md) | FX Spot Trade contracts, tests and renderer walkthrough |
@@ -118,9 +118,9 @@ For generic forms, read the factory from `registry.getProductDefinition(id)`.
 A factory can expose the optional ERC-165 capability `IProductSchemaSource`.
 Its `schemaProvider()` points to an `IProductSchemas` contract with two JSON
 descriptors. `tradeRequestSchema()` describes the buyer's request and
-`deploymentSchema()` describes the final issuance inputs. Both give ordered
+`deploymentSchema()` describes the product creation inputs. Both give ordered
 `abiInputs` and field metadata. A product-specific client can encode the
-request or issue payload directly, including for factories without a provider.
+request or deployment payload directly, including for factories without a provider.
 
 Pass the provider's trading address as `recipientDesk` to discover its current
 indication. A compatible third-party indication can be assigned even if it lacks
@@ -128,8 +128,8 @@ the optional `IActiveQuotes` read interface. In that case the form reports
 `quoteSelection.status === "unsupported"` and can still use request values,
 defaults and manual inputs. RPC and contract read failures propagate to the caller.
 
-An issuance form with a `requestId` starts with the stored buyer inputs and the
-declared defaults. To use a current quote, the issuer reviews an option and passes
+A deployment form with a `requestId` starts with the stored buyer inputs and the
+declared defaults. To use a current quote, the provider reviews an option and passes
 its complete `reference` as `selectedQuote`, including when there is just one
 option. The form returns the source of each suggested value, the
 `definitionStatus`, and the availability and reason for the requested `action`.
@@ -140,7 +140,7 @@ requires hash-pinned reads or an equivalent consistency check.
 See the [form client](client/productForm.js) and
 [bond examples](contracts/examples/fixedRateBond/README.md#trade-request-and-issuance-forms).
 
-The following workflow shows a buyer approaching an issuer.
+### Bond creation and agreement
 
 1. Read the current revision using `registry.productDefinitionState(id).version`.
    The buyer can call `createTradeRequest(id, version, requestPayload)` directly on
@@ -152,11 +152,11 @@ The following workflow shows a buyer approaching an issuer.
    and `getActiveTradeRequests(id)`. The buyer may withdraw it and the issuer
    may reject it. A new definition revision or retirement expires open requests.
    Suspension pauses new requests while allowing existing requests to be fulfilled.
-3. The issuer calls `issueProductForRequests(requestIds, productPayload)` on its
+3. The issuer calls `createProductForRequests(requestIds, productPayload)` on its
    own program. Each requester must still be eligible for the offering.
    The product registry deploys through the anchored factory and registers the
-   product. A provider can also issue directly from an active definition through
-   its program's `issueProduct(id, version, productPayload)`. A fulfilled
+   product. A provider can also create a product directly from an active definition through
+   its program's `createProduct(id, version, productPayload)`. A fulfilled
    request points to this instance. A newly created bond is still `Inactive`.
 4. The issuer makes an offer through the bond's ERC-6123 `inceptTrade` method.
    Its `tradeData` contains the address of the finalized legal documentation
@@ -164,19 +164,19 @@ The following workflow shows a buyer approaching an issuer.
    the generated trade ID and all six original inception fields. Confirmation
    fixes the agreement and enables delivery.
 
-Use `registry.isRegisteredProduct(product)` to verify provenance. Index program events for request history and registry events for definitions and issues.
+Use `registry.isRegisteredProduct(product)` to verify provenance. Index program events for request history and registry events for definitions and product creation (`ProductCreated`).
 The active-request getter returns the entire set for a definition and recipient.
 For large inboxes, index the events and check the current definition revision and status.
 Deployments using the earlier registry keep their original addresses and state.
 For a new deployment, discover programs through its participant registry and read
 each request at its recipient program.
 
-### Legal documentation for an issued product
+### Legal documentation for a product instance
 
 The issuer selects the finalized legal `TextResource` on the program offering.
 Updating that selection affects bonds which have yet to make their first successful offer.
 The first successful `inceptTrade` records that resource's address and content
-hash for the lifetime of the product. Several issued products can reuse the
+hash for the lifetime of the product. Several products can reuse the
 same resource. The text is publicly readable on a public chain.
 
 Applications can read the resource address from `legalDocumentation()`, its
@@ -204,6 +204,23 @@ Before the first successful offer the product reports a zero resource address
 and hash. From that offer onward, its XML contains one `LegalDocumentation`
 element with the resource URI in `href` and the content hash in `integrity`.
 See the [v2 product XML envelope](resources/smart-financial-product-envelope-v2.xsd).
+
+## Migrating from PR #156
+
+Deploy the updated participant registry and product catalog, link the factories
+to the new catalog, then publish the definitions and configure new programs.
+Existing products and requests keep their original addresses and ABIs.
+
+| PR #156 | Current API |
+| --- | --- |
+| `issueProduct` on the program and catalog | `createProduct` |
+| `issueProductForRequests` on the program | `createProductForRequests` |
+| Registry event `ProductIssued` | `ProductCreated` |
+| Product getter and deployment field `issuingProgram` | `originatingProgram` |
+| Form actions `directIssue` and `issueForRequest` | `directCreation` and `createForRequest` |
+
+Refresh client ABIs, named tuple fields and event filters together. The factory's
+`deployProduct` tuple types and ERC-165 ID are unchanged.
 
 ## History and licensing
 

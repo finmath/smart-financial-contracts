@@ -954,7 +954,7 @@ directions, lifecycle snapshots, text escaping and the embedded stylesheet diges
 The framework offers the same bilateral FX lifecycle through
 `FxSpotTradeProductFactory`. The catalog administrator publishes the factory and
 its FX XML terms resource. An offering participant selects a separate legal
-resource and whitelists the counterparty. Its program issues the reusable
+resource and whitelists the counterparty. Its program creates the reusable
 instance directly or fulfils a request made by the counterparty. The framework
 factory registers that instance with its own settlement router.
 

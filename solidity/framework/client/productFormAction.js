@@ -25,7 +25,7 @@ export async function resolveProductAction({
 }) {
     const newRequest = kind === "tradeRequest";
     const existing = requestId != null;
-    const actionKind = newRequest ? "tradeRequest" : existing ? "issueForRequest" : "directIssue";
+    const actionKind = newRequest ? "tradeRequest" : existing ? "createForRequest" : "directCreation";
     const definitionStatus = definitionStatuses[Number(definition.status)] ?? "Unknown";
     const checks = {
         definition: check(definitionStatus === "Active" || (existing && definitionStatus === "Suspended"),
@@ -34,7 +34,7 @@ export async function resolveProductAction({
     if (existing) checks.request = requestCheck(requestState, definitionId, definition.version);
 
     const actor = actingParticipant == null ? null : getAddress(actingParticipant);
-    const issuer = deskParticipant ?? (newRequest ? null : actor);
+    const provider = deskParticipant ?? (newRequest ? null : actor);
     const requester = newRequest ? actor :
         requestState?.productDefinitionId === definitionId.toLowerCase() ? requestState.requester : null;
     if (programSelection) checks.program = programSelection;
@@ -53,21 +53,21 @@ export async function resolveProductAction({
         return { address, ...check(true, `The ${role} is active in the participant registry.`) };
     }
 
-    if (newRequest && issuer && requester) {
-        checks.parties = issuer !== requester
+    if (newRequest && provider && requester) {
+        checks.parties = provider !== requester
             ? check(true, "The request is addressed to another participant.")
             : check(false, "A participant cannot send a trade request to itself.");
     }
     const [providerCheck, requesterCheck] = await Promise.all([
-        participant("provider", issuer),
+        participant("provider", provider),
         newRequest || existing ? participant("requester", requester) : null
     ]);
     checks.provider = providerCheck;
     if (requesterCheck) checks.requester = requesterCheck;
     if (!newRequest && actor && deskParticipant) {
         checks.actingParticipant = actor === deskParticipant
-            ? check(true, "The acting participant owns the issuing desk.")
-            : check(false, "The acting participant does not own the issuing desk.");
+            ? check(true, "The acting participant owns the originating program.")
+            : check(false, "The acting participant does not own the originating program.");
     }
 
     const results = Object.values(checks);

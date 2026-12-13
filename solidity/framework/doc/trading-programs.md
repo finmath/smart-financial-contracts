@@ -31,7 +31,7 @@ A published program has
 
 Participants can browse programs, terms and indications. An active, whitelisted participant can request a trade with no program or offering of its own.
 
-Requests are non-binding. A program can group several requests for the same definition revision into one issuance. For FX, all must come from the counterparty named in that issuance.
+Requests are non-binding. A program can call `createProductForRequests` to fulfill several requests for the same definition revision with one product. For FX, all requests must come from the counterparty named in the deployment payload.
 
 **ProductDefinitionRegistry**
 
@@ -41,7 +41,7 @@ Requests are non-binding. A program can group several requests for the same defi
 
 - deploys a tradable product, e.g.
   - a fixed-rate bond
-  - an [FX spot trade](../contracts/examples/fxSpotTrade/README.md). One program issues a reusable instance for two parties. Either can initiate each exchange and the other confirms.
+  - an [FX spot trade](../contracts/examples/fxSpotTrade/README.md). One program creates a reusable instance for two parties. Either can initiate each exchange and the other confirms.
 
 ## Suggested amendments
 

@@ -69,7 +69,7 @@ describe("Product forms from factory schemas", function () {
         }
         finalTerms.issuePrice = "980000";
         const payload = abi.encode(deployment.schema.abiInputs, [{ terms: finalTerms, couponPeriods }]);
-        const issued = await eventArgs(await issuerDesk.issueProductForRequests([sent.tradeRequestId], payload), registry, "ProductIssued");
+        const issued = await eventArgs(await issuerDesk.createProductForRequests([sent.tradeRequestId], payload), registry, "ProductCreated");
         const bond = await ethers.getContractAt("FixedRateBond", issued.product);
         expect(await bond.issuePrice()).to.equal(980000n);
         expect(await bond.interestRate()).to.equal(35000n);

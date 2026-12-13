@@ -29,7 +29,7 @@ import org.web3j.protocol.core.methods.response.Log;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
 import org.web3j.utils.Numeric;
 
-/** Deploys the FX offering and trades through a participant's program on a fresh local chain. */
+/** Publishes the FX offering and trades through a participant's program on a fresh local chain. */
 public final class FxSpotTradeFrameworkDemo {
     private static final Uint256 VERSION = new Uint256(1);
     private static final int EUR_FUNDING = 500, USD_FUNDING = 550;
@@ -108,7 +108,7 @@ public final class FxSpotTradeFrameworkDemo {
         chain.send(admin, quote, "transfer", List.of(new Address(counterparty), new Uint256(USD_FUNDING)));
         printAndCheckBalances(chain, out, base, quote, dealer, counterparty, 0, 0);
 
-        out.println("\n4. Request, issue and initiate the FX spot trade");
+        out.println("\n4. Request an FX product, create it and initiate the trade");
         var requested = chain.send(counterparty, program, "createTradeRequest",
                 List.of(definitionId, VERSION, new DynamicBytes(new byte[0])));
         Log tradeRequested = LocalEvm.event(requested, program, "TradeRequested(bytes32,address,bytes32)");
@@ -117,15 +117,15 @@ public final class FxSpotTradeFrameworkDemo {
                 Numeric.toHexString(requestId.getValue()));
         // The catalog supplies the provider. The deployment payload selects both tokens and the other participant.
         byte[] payload = abiEncode(new Address(base), new Address(quote), new Address(counterparty));
-        var issued = chain.send(dealer, program, "issueProductForRequests",
+        var creation = chain.send(dealer, program, "createProductForRequests",
                 List.of(new DynamicArray<>(Bytes32.class, requestId), new DynamicBytes(payload)));
-        String product = indexedAddress(LocalEvm.event(issued, catalog, "ProductIssued(bytes32,uint256,address)"), 2);
+        String product = indexedAddress(LocalEvm.event(creation, catalog, "ProductCreated(bytes32,uint256,address)"), 2);
         if (!chain.call(catalog, "isRegisteredProduct", List.of(new Address(product)), Bool.class).getValue()
                 || !chain.call(router, "registeredTrade", List.of(new Address(product)), Bool.class).getValue()) {
-            throw new IllegalStateException("Issued product missing from catalog or settlement router");
+            throw new IllegalStateException("Created product missing from catalog or settlement router");
         }
-        out.printf("Dealer called issueProductForRequests. Catalog and router registered the FX product.%n"
-                + "  Issued product %s%n", product);
+        out.printf("Dealer called createProductForRequests. Catalog and router registered the FX product.%n"
+                + "  FX product %s%n", product);
 
         // Both parties use the same reviewed stylesheet bytes and signed amounts.
         Bytes32 reviewedHash = new Bytes32(Hash.sha3(stylesheet));

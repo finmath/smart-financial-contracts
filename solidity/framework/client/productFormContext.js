@@ -49,10 +49,10 @@ async function programsForCatalog(participants, owner, catalog, at) {
     return programs.filter((_, i) => matches[i]);
 }
 
-async function resolveDesk(participants, catalog, recipientDesk, issuer, provider, at) {
+async function resolveDesk(participants, catalog, recipientDesk, participant, provider, at) {
     let deskAddress = recipientDesk;
-    if (deskAddress == null && issuer != null) {
-        const programs = await programsForCatalog(participants, issuer, catalog, at);
+    if (deskAddress == null && participant != null) {
+        const programs = await programsForCatalog(participants, participant, catalog, at);
         if (programs.length === 0) return { selection: { status: "blocked", reason: "The provider has no active program for this catalog." } };
         if (programs.length > 1) return { selection: { status: "unchecked", reason: "Select one of the provider's active programs." } };
         [deskAddress] = programs;

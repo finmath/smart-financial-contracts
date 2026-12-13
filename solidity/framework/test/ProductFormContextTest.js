@@ -60,7 +60,7 @@ describe("Product form source selection", function () {
         expect((await form({ symbolId: id("B") })).quoteSelection).to.include({ status: "unavailable", explicitlyRequested: true });
     });
 
-    it("requires the displayed reference for an explicit choice on new requests and direct issues", async function () {
+    it("requires the displayed reference for an explicit choice on new requests and direct creation", async function () {
         const { curves, curveId } = await assignQuotes([quote("FIXED", 350)]);
         const displayed = await form();
         const reference = displayed.quoteSelection.options[0].reference;

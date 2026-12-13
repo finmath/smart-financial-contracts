@@ -25,8 +25,8 @@ describe("FX spot through a participant's program", function () {
         return AbiCoder.defaultAbiCoder().encode(["address", "address", "address"], [base.target, quote.target, party.address]);
     }
 
-    async function issued(tx) {
-        const { product } = await eventArgs(await tx, catalog, "ProductIssued");
+    async function createdProduct(tx) {
+        const { product } = await eventArgs(await tx, catalog, "ProductCreated");
         return ethers.getContractAt("FxSpotTradeProduct", product);
     }
 
@@ -72,12 +72,12 @@ describe("FX spot through a participant's program", function () {
         await program.setOfferingParticipant(definitionId, 1, other.address, true);
     });
 
-    it("issues to the selected pair, registers the router and settles in both directions", async function () {
+    it("creates a product for the selected pair, registers the router and settles in both directions", async function () {
         expect(await participants.activeProgramsOf(other.address)).to.deep.equal([]);
-        const fx = await issued(program.issueProduct(definitionId, 1, payload()));
+        const fx = await createdProduct(program.createProduct(definitionId, 1, payload()));
         expect(await fx.productFactory()).to.equal(factory.target);
         expect(await fx.productRegistry()).to.equal(catalog.target);
-        expect(await fx.issuingProgram()).to.equal(program.target);
+        expect(await fx.originatingProgram()).to.equal(program.target);
         expect(await fx.productProvider()).to.equal(dealer.address);
         expect(await fx.productDefinitionId()).to.equal(definitionId);
         expect(await fx.productDefinitionVersion()).to.equal(1n);
@@ -125,8 +125,8 @@ describe("FX spot through a participant's program", function () {
     });
 
     it("applies current policy to each new offer while preserving an open quote", async function () {
-        const fx = await issued(program.issueProduct(definitionId, 1, payload()));
-        await expect(program.issueProduct(definitionId, 1, payload(third)))
+        const fx = await createdProduct(program.createProduct(definitionId, 1, payload()));
+        await expect(program.createProduct(definitionId, 1, payload(third)))
             .to.be.revertedWithCustomError(fx, "CounterpartyNotEligible").withArgs(third.address);
         const first = order(other, dealer, 3, -7);
         await program.setOfferingParticipant(definitionId, 1, other.address, false);
@@ -152,7 +152,7 @@ describe("FX spot through a participant's program", function () {
     });
 
     it("pins the reviewed legal resource on first inception, including after cancellation and document updates", async function () {
-        const fx = await issued(program.issueProduct(definitionId, 1, payload()));
+        const fx = await createdProduct(program.createProduct(definitionId, 1, payload()));
         const updated = await publisher(dealer)(await document.resourceType(), "application/xslt+xml",
             (await document.text()) + "\n<!-- Updated FX terms -->");
         const digest = await updated.contentHash();
@@ -180,7 +180,7 @@ describe("FX spot through a participant's program", function () {
     });
 
     it("allows an open quote to close after catalog changes, and requires the current revision for a new quote", async function () {
-        const fx = await issued(program.issueProduct(definitionId, 1, payload()));
+        const fx = await createdProduct(program.createProduct(definitionId, 1, payload()));
         const offer = order(dealer, other, -3, 7);
         await fx.connect(dealer).inceptTrade(...offer);
         await catalog.setProductDefinitionStatus(definitionId, 2); // Suspended
@@ -199,7 +199,7 @@ describe("FX spot through a participant's program", function () {
 
         await program.setOffering(definitionId, 2, document.target);
         await program.setOfferingParticipant(definitionId, 2, other.address, true);
-        const revised = await issued(program.issueProduct(definitionId, 2, payload()));
+        const revised = await createdProduct(program.createProduct(definitionId, 2, payload()));
         expect(await revised.productDefinitionVersion()).to.equal(2n);
         await revised.connect(dealer).inceptTrade(...offer);
     });
@@ -214,13 +214,13 @@ describe("FX spot through a participant's program", function () {
         const second = await request(other);
         const unrelated = await request(third);
 
-        await expect(program.issueProductForRequests([first], payload(third)))
+        await expect(program.createProductForRequests([first], payload(third)))
             .to.be.revertedWithCustomError(program, "RequestCounterpartyMismatch").withArgs(first, other.address, third.address);
-        await expect(program.issueProductForRequests([first, unrelated], payload()))
+        await expect(program.createProductForRequests([first, unrelated], payload()))
             .to.be.revertedWithCustomError(program, "RequestCounterpartyMismatch").withArgs(unrelated, third.address, other.address);
         expect(await program.getActiveTradeRequests(definitionId)).to.have.members([first, second, unrelated]);
 
-        const fx = await issued(program.issueProductForRequests([first, second], payload()));
+        const fx = await createdProduct(program.createProductForRequests([first, second], payload()));
         expect(await fx.partyB()).to.equal(other.address);
         for (const requestId of [first, second]) {
             const state = await program.tradeRequestState(requestId);

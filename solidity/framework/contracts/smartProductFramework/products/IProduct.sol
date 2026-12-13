@@ -19,8 +19,8 @@ interface IProduct {
     /// @notice Returns the product registry that initiated deployment.
     function productRegistry() external view returns (address);
 
-    /// @notice Returns the program whose offering authorized issuance.
-    function issuingProgram() external view returns (address);
+    /// @notice Returns the program through which the product was created.
+    function originatingProgram() external view returns (address);
 
     /// @notice Returns the product provider (issuer/seller) of this product.
     function productProvider() external view returns (address);

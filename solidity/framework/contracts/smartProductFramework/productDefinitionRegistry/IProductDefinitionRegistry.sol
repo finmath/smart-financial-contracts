@@ -125,10 +125,10 @@ interface IProductDefinitionRegistry {
     /// @notice Changes the lifecycle status of a product definition.
     function setProductDefinitionStatus(bytes32 productDefinitionId, ProductDefinitionStatus newStatus) external;
 
-    /// @notice Issues and registers an instance of the selected definition revision.
-    /// @dev Only the provider's active program for this catalog may initiate issuance.
+    /// @notice Creates and registers an instance of the selected definition revision.
+    /// @dev Only the provider's active program for this catalog may create a product.
     ///      The product handles agreement between the trading parties after deployment.
-    function issueProduct(
+    function createProduct(
         bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external returns (address product);
 
@@ -152,7 +152,7 @@ interface IProductDefinitionRegistry {
     /// @notice Returns the factory anchored by a product definition.
     function getProductFactoryByDefinitionId(bytes32 productDefinitionId) external view returns (address productFactory);
 
-    /// @notice Returns whether a product was issued and registered by this registry.
+    /// @notice Returns whether a product was created and registered by this registry.
     function isRegisteredProduct(address product) external view returns (bool);
 
     /**

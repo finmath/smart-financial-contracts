@@ -85,7 +85,7 @@ describe("Indications owned by each trading desk", function () {
             expect(result.quoteSelection).to.include({ status: "unsupported", indicationAddress: indication.target, indicationId });
             expect(result.quoteSelection.reason).to.match(/cannot be read automatically/i);
         }
-        await expect(f.issuerDesk.issueProductForRequests([tradeRequestId], f.payload)).to.emit(f.registry, "ProductIssued");
+        await expect(f.issuerDesk.createProductForRequests([tradeRequestId], f.payload)).to.emit(f.registry, "ProductCreated");
     });
 
     it("propagates a failed read from a third-party indication that advertised quote support", async function () {

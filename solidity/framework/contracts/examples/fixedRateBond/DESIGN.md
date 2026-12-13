@@ -74,7 +74,7 @@ Die drei Structs in `FixedRateBondSpec.sol` beschreiben Konditionen, Perioden un
 
 Für die Abnahme des finalen Stands gelten fünf Kriterien.
 
-1. Ein Client liest Registry, Factory-Adresse des Schema-Providers, Schema und Glossar. Die daraus encodierte Payload entspricht dem bisherigen Referenzencoder und erzeugt über `issueProduct` einen Bond mit denselben Konditionen und Perioden.
+1. Ein Client liest Registry, Factory-Adresse des Schema-Providers, Schema und Glossar. Die daraus encodierte Payload entspricht dem bisherigen Referenzencoder und erzeugt über `createProduct` einen Bond mit denselben Konditionen und Perioden.
 2. Der Bond nennt die richtige Factory, die Registry bestätigt seine Herkunft, und der Konditionenhash stimmt mit der unabhängigen Berechnung für die tatsächlich erzeugte Bond-Adresse überein. Der ERC-6123-Handschlag bestätigt den daraus gebildeten Vereinbarungshash einschließlich Legal Documentation, Asset-Token und Zahlungsmodul.
 3. Schema, öffentliche Konventions-Getter und Glossar stimmen überein. Eine Ressource mit abweichenden Bytes oder falschem Typ scheitert beim Deployment von `FixedRateBondSchemas`. Mehrere Factories können denselben Schema-Provider verwenden.
 4. Der Settlementbetrag entspricht sowohl `couponAmount(index)` als auch dem Stückbetrag aus `couponSchedule()` multipliziert mit der Stückzahl. Die Tests decken reguläre und kurze ICMA-Perioden, die beiden festen Nenner, Schaltjahr, ungültige Referenzdaten, große Eingaben und Rundung pro Stück ab.

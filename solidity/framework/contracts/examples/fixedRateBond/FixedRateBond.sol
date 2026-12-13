@@ -217,7 +217,7 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
         if (modules.paymentContract.code.length == 0) revert InvalidSettlementContract(modules.paymentContract);
         address registry = IProductDefinitionRegistry(common.productRegistry).participantRegistryAddress();
         if (registry == address(0)) revert ZeroAddress("participantRegistry");
-        if (!IProductOffering(common.issuingProgram).isEligibleCounterparty(common.productDefinitionId, common.productDefinitionVersion, p.buyer)) {
+        if (!IProductOffering(common.originatingProgram).isEligibleCounterparty(common.productDefinitionId, common.productDefinitionVersion, p.buyer)) {
             revert BuyerNotEligible(p.buyer);
         }
         FixedRateBondSpec.validate(payload, block.timestamp);
@@ -282,7 +282,7 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
         }
         _requireTradeAuthorization(issuer);
         _requireTradeEconomics(inceptor, counterparty, position, paymentAmount);
-        IProductOffering program = IProductOffering(issuingProgram);
+        IProductOffering program = IProductOffering(originatingProgram);
         if (!program.isEligibleCounterparty(productDefinitionId, productDefinitionVersion, buyer)) {
             revert BuyerNotEligible(buyer);
         }

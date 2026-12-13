@@ -10,7 +10,7 @@ import {FxSpotTradeProduct} from "./FxSpotTradeProduct.sol";
 
 /// @notice Deploys and registers FX products with one shared ERC-20 settlement router.
 contract FxSpotTradeProductFactory is AbstractProductFactory, IBilateralProductFactory {
-    /// @dev The static tuple encoded in the productPayload for FX issuance.
+    /// @dev The static tuple encoded in the deployment payload for an FX instance.
     struct FxDeployment {
         IERC20RouterToken baseToken;
         IERC20RouterToken quoteToken;

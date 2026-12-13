@@ -41,13 +41,13 @@ describe("Product form action availability", function () {
             if (index > 0) await f.registry.setProductDefinitionStatus(f.definitionId, index + 1);
             const forms = await actions(requestId);
             expect(forms.map(entry => entry.definitionStatus)).to.deep.equal([label, label, label]);
-            expect(forms.map(entry => entry.action.kind)).to.deep.equal(["tradeRequest", "directIssue", "issueForRequest"]);
+            expect(forms.map(entry => entry.action.kind)).to.deep.equal(["tradeRequest", "directCreation", "createForRequest"]);
             expect(forms.map(entry => entry.action.status)).to.deep.equal(statuses);
             for (const entry of forms) expect(entry.action.reason).to.be.a("string").and.not.empty;
             if (label === "Suspended") {
                 suspendedBlock = forms[2].blockTag;
                 expect(forms[2].fields["terms.buyer"].value).to.equal(f.buyer.address);
-                await f.issuerDesk.issueProductForRequests.staticCall([requestId], f.payload);
+                await f.issuerDesk.createProductForRequests.staticCall([requestId], f.payload);
             }
         }
         const historical = await form({ kind: "deployment", requestId, blockTag: suspendedBlock });
@@ -55,7 +55,7 @@ describe("Product form action availability", function () {
         expect(historical.action.status).to.equal("available");
     });
 
-    it("checks the requester and issuer only for the actions that require their eligibility", async function () {
+    it("checks the requester and provider only for the actions that require their eligibility", async function () {
         const requestId = await openRequest();
         const active = await actions(requestId);
         await f.participants.setParticipantStatus(f.buyer.address, 3);
@@ -63,7 +63,7 @@ describe("Product form action availability", function () {
         expect(buyerSuspended.map(entry => entry.action.status)).to.deep.equal(["blocked", "available", "blocked"]);
         expect(buyerSuspended[2].action.checks.requester).to.include({ status: "blocked", address: f.buyer.address });
         // The form has no buyer until a payload is supplied. The bond checks the buyer in that payload.
-        await expect(f.issuerDesk.issueProduct(f.definitionId, f.definitionVersion, f.payload))
+        await expect(f.issuerDesk.createProduct(f.definitionId, f.definitionVersion, f.payload))
             .to.be.revertedWithCustomError(f.bond, "BuyerNotEligible").withArgs(f.buyer.address);
 
         await f.participants.setParticipantStatus(f.buyer.address, 2);
@@ -122,14 +122,14 @@ describe("Product form action availability", function () {
         expect(original.currentLegalDocument).to.equal(f.documentation.target);
         await f.issuerDesk.setOfferingParticipant(f.definitionId, f.definitionVersion, f.buyer.address, false);
         expect((await form({ actingParticipant: f.buyer.address })).action.status).to.equal("blocked");
-        const issuance = await form({ kind: "deployment", requestId });
-        expect(issuance.action.checks.requester).to.include({ status: "blocked", address: f.buyer.address });
+        const creation = await form({ kind: "deployment", requestId });
+        expect(creation.action.checks.requester).to.include({ status: "blocked", address: f.buyer.address });
         expect((await form({ actingParticipant: f.buyer.address, blockTag: original.blockTag })).action.status).to.equal("available");
     });
 
-    it("reports an unknown request at this desk without offering an issuance for it", async function () {
+    it("blocks product creation for an unknown request at this desk", async function () {
         const unknown = await form({ kind: "deployment", requestId: ZeroHash });
-        expect(unknown.action).to.include({ kind: "issueForRequest", status: "blocked" });
+        expect(unknown.action).to.include({ kind: "createForRequest", status: "blocked" });
         expect(unknown.action.checks.request.reason).to.match(/unknown/i);
         expect(unknown.fields["terms.buyer"].value).to.equal(null);
     });

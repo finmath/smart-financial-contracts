@@ -1,6 +1,6 @@
 # FX spot trades in the Smart Product Framework
 
-A program issues one reusable FX instance for its controlling participant, one other participant, and two ERC-20 tokens. Either party can propose an exchange. The other confirms the two signed amounts, settling both legs atomically through the factory's shared PvP router. The counterparty can participate with zero programs.
+A program creates one reusable FX instance for its controlling participant, one other participant, and two ERC-20 tokens. Either party can propose an exchange. The other confirms the two signed amounts, settling both legs atomically through the factory's shared PvP router. The counterparty can participate with zero programs.
 
 ## Run the Java walkthrough
 
@@ -40,22 +40,22 @@ For an existing deployment, use a new `ParticipantRegistry` and a catalog pointi
 
 [Resource publishers](../../../resources/deployment/publish.js) · [FX XML terms](../../../resources/deployment/fx-spot-trade-terms.xml) · [Example stylesheet](../../../../examples/fx-spot-trade/resources/fx-spot-trade-documentation.xslt)
 
-## Issuing and trading
+## Creating an FX instance and trading
 
-Encode the deployment payload with ethers. The registry supplies the provider and the issuing program.
+Encode the deployment payload with ethers. The registry supplies the provider and the originating program.
 
 ```js
 const payload = AbiCoder.defaultAbiCoder().encode(
     ["address", "address", "address"], [baseToken, quoteToken, otherParticipant]
 );
-await program.issueProduct(id, version, payload);
+await program.createProduct(id, version, payload);
 ```
 
-For request-based issuance the other participant calls `createTradeRequest(id, version, requestBytes)` on the provider's program. The provider passes the resulting request ID to `issueProductForRequests([requestId], payload)`. Every request used for that instance must belong to `otherParticipant`. Request bytes are non-binding and may be empty. The deployment payload fixes the token addresses, and the parties agree to exact amounts at inception and confirmation.
+To request an instance, the other participant calls `createTradeRequest(id, version, requestBytes)` on the provider's program. The provider passes the resulting request ID to `createProductForRequests([requestId], payload)`. Every request used for that instance must belong to `otherParticipant`. Request bytes are non-binding and may be empty. The deployment payload fixes the token addresses, and the parties agree to exact amounts at inception and confirmation.
 
-Read the product address from the registry's `ProductIssued` event. Each payer approves the factory's `settlementRouter()` for the ERC-20 amount it owes. For each new trade either party calls `inceptTrade`, specifying the signed base and quote amounts from its own perspective. A positive amount is received and a negative amount is delivered. Each inception requires the instance's definition revision to be current and `Active` and the counterparty to remain eligible for that offering.
+Read the product address from the registry's `ProductCreated` event. Each payer approves the factory's `settlementRouter()` for the ERC-20 amount it owes. For each new trade either party calls `inceptTrade`, specifying the signed base and quote amounts from its own perspective. A positive amount is received and a negative amount is delivered. Each inception requires the instance's definition revision to be current and `Active` and the counterparty to remain eligible for that offering.
 
-For the first trade, the inceptor reviews the offering's legal resource and encodes its address and content hash as the ERC-6123 `tradeData` string. The first successful inception pins those values for the instance's lifetime, even if the trade is cancelled. If the provider updates the legal resource on the same offering revision, later trades on the instance still use the pinned resource. Issue a new instance to adopt the updated document.
+For the first trade, the inceptor reviews the offering's legal resource and encodes its address and content hash as the ERC-6123 `tradeData` string. The first successful inception pins those values for the instance's lifetime, even if the trade is cancelled. If the provider updates the legal resource on the same offering revision, later trades on the instance still use the pinned resource. Create a new instance to adopt the updated document.
 
 ```js
 const tradeData = AbiCoder.defaultAbiCoder().encode(
@@ -70,7 +70,7 @@ The framework's ERC-8100 v2 envelope identifies `FxSpotTradeState` and includes 
 ## Possible extensions
 
 - Add an optional FX form schema and quote provider for GUI entry. Today applications encode the deployment payload and call the program directly.
-- Decide whether an offering should restrict the permitted currency-token pair. Today the provider selects it for each issuance.
+- Decide whether an offering should restrict the permitted currency-token pair. Today the provider selects it for each instance.
 - If an instance should support multiple legal versions, define how each trade ID records and exposes the reviewed document.
 
 [Standalone FX demo and settlement walkthrough](../../../../examples/fx-spot-trade/README.md)
