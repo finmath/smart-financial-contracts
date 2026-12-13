@@ -1,7 +1,7 @@
 import hre from "hardhat";
 import { AbiCoder, keccak256, sha256, toUtf8Bytes } from "ethers";
 import { publishParameterGlossary } from "../../resources/deployment/publish.js";
-import { confirmReviewedClientData } from "./clientRegistry.js";
+import { confirmReviewedParticipantData } from "./participantRegistry.js";
 
 export const utc = date => BigInt(Date.parse(`${date}T00:00:00Z`) / 1000);
 export const DEMO_DATES = {
@@ -53,13 +53,13 @@ export async function deployFixedRateBondDemo() {
         return instance;
     }
 
-    const clients = await deploy("ClientRegistry", [operator.address]);
-    const registry = await deploy("ProductDefinitionRegistry", [clients.target]);
+    const participants = await deploy("ParticipantRegistry", [operator.address]);
+    const registry = await deploy("ProductDefinitionRegistry", [participants.target]);
     const tradingFactory = await ethers.getContractAt("TradingContractFactory", await registry.tradingContractFactory());
     const cash = await deploy("DemoToken", ["Demo cash (minor units)", "DCASH", operator.address, 200_000n]);
     const token = await deploy("DemoToken", ["Demo fixed-rate bond units", "DBOND", issuer.address, 3n]);
     const payment = await deploy("DemoPayment", [operator.address, cash.target]);
-    const indications = await deploy("CurveIndications", [issuer.address]);
+    const indications = await deploy("ProductTermsIndications", [issuer.address]);
     const productLib = await deploy("ProductLib");
     const bondSpec = await deploy("FixedRateBondSpec");
     const couponSettlement = await deploy("FixedRateBondCouponSettlement");
@@ -82,13 +82,13 @@ export async function deployFixedRateBondDemo() {
 
     const termsText = '<FixedRateBond demo="true"/>';
     const termsResource = await resource(await factory.productTermsTemplateResourceType(), "application/xml", termsText);
-    for (const client of [issuer, buyer]) {
-        await clients.registerClient({ client: client.address, lei: "00000000000000000098", bic: "DEMOXXXX" });
-        await confirmReviewedClientData(clients, client, "00000000000000000098", "DEMOXXXX");
-        await tradingFactory.connect(client).createTradingContract();
+    for (const participant of [issuer, buyer]) {
+        await participants.registerParticipant({ participant: participant.address, lei: "00000000000000000098", bic: "DEMOXXXX" });
+        await confirmReviewedParticipantData(participants, participant, "00000000000000000098", "DEMOXXXX");
+        await tradingFactory.connect(participant).createTradingContract();
     }
-    const issuerDesk = await ethers.getContractAt("TradingContract", await tradingFactory.tradingContractOf(issuer.address), issuer);
-    const buyerDesk = await ethers.getContractAt("TradingContract", await tradingFactory.tradingContractOf(buyer.address), buyer);
+    const issuerDesk = await ethers.getContractAt("TradeableProductProgram", await tradingFactory.tradingContractOf(issuer.address), issuer);
+    const buyerDesk = await ethers.getContractAt("TradeableProductProgram", await tradingFactory.tradingContractOf(buyer.address), buyer);
 
     const name = "Fixed-rate bond local demonstration";
     const definitionId = await registry.computeProductDefinitionId(name);
@@ -155,7 +155,7 @@ export async function deployFixedRateBondDemo() {
         const inception = await eventArgs(await bond.connect(issuer).inceptTrade(...offer), bond, "TradeIncepted");
         await bond.connect(buyer).confirmTrade(inception.tradeId, ...offer);
     }
-    return { ethers, operator, issuer, buyer, outsider, clients, registry, cash, token, payment,
+    return { ethers, operator, issuer, buyer, outsider, participants, registry, cash, token, payment,
         factory, schemas, libraries, glossary, indications, bond, issuerDesk, buyerDesk, terms, couponPeriods, definitionId, definitionVersion, requestId: requested.tradeRequestId,
         termsResource, documentation, documentationText, agreementHash, offeredTermsHash, agree, tradeArguments, payload, requestedTerms };
 }

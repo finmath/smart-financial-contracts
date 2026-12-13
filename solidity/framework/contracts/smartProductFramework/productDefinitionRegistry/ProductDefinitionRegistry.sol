@@ -14,7 +14,7 @@ import {LibString} from "solady/src/utils/LibString.sol";
 import {IProductDefinitionRegistry} from "./IProductDefinitionRegistry.sol";
 import {IProductFactory} from "../productFactories/IProductFactory.sol";
 import {TradingContractFactory} from "../trading/TradingContractFactory.sol";
-import {IClientRegistry} from "../clientRegistry/IClientRegistry.sol";
+import {IParticipantRegistry} from "../participantRegistry/IParticipantRegistry.sol";
 import {CommonDeploymentParams, ProductDeploymentParams} from "../productFactories/ProductDeploymentTypes.sol";
 
 /**
@@ -69,9 +69,9 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     error InvalidProductFactory(address factory);
 
     /// @notice Thrown when the caller is not eligible for the product definition.
-    error ClientNotEligible(address client, bytes32 productDefinitionId);
+    error ParticipantNotEligible(address participant, bytes32 productDefinitionId);
 
-    /// @notice The caller must be the current owner of the client registry.
+    /// @notice The caller must be the current owner of the participant registry.
     error UnauthorizedRegistryOwner(address caller);
 
     /// @notice Issuance is restricted to trading contracts created for this registry.
@@ -113,8 +113,8 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         ProductDefinition productDefinition;
     }
 
-    /// @notice Client registry used for eligibility checks.
-    address public immutable override clientRegistryAddress;
+    /// @notice Participant registry used for eligibility checks.
+    address public immutable override participantRegistryAddress;
 
     /// @inheritdoc IProductDefinitionRegistry
     address public immutable override tradingContractFactory;
@@ -130,16 +130,16 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
 
     // ------------------------------ Administration ------------------------------ */
 
-    constructor(address clientRegistryAddress_) {
-        _validateContractAddress(clientRegistryAddress_, "clientRegistry");
-        if (Ownable(clientRegistryAddress_).owner() == address(0)) revert ZeroAddress("clientRegistry.owner");
-        clientRegistryAddress = clientRegistryAddress_;
-        tradingContractFactory = address(new TradingContractFactory(address(this), clientRegistryAddress_));
+    constructor(address participantRegistryAddress_) {
+        _validateContractAddress(participantRegistryAddress_, "participantRegistry");
+        if (Ownable(participantRegistryAddress_).owner() == address(0)) revert ZeroAddress("participantRegistry.owner");
+        participantRegistryAddress = participantRegistryAddress_;
+        tradingContractFactory = address(new TradingContractFactory(address(this), participantRegistryAddress_));
     }
 
     /// @inheritdoc IProductDefinitionRegistry
     function owner() public view override returns (address) {
-        return Ownable(clientRegistryAddress).owner();
+        return Ownable(participantRegistryAddress).owner();
     }
 
     modifier onlyOwner() {
@@ -257,10 +257,10 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     function issueProduct(
         bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external override nonReentrant returns (address product) {
-        address provider = TradingContractFactory(tradingContractFactory).clientOf(msg.sender);
+        address provider = TradingContractFactory(tradingContractFactory).participantOf(msg.sender);
         if (provider == address(0)) revert UnrecognizedTradingContract(msg.sender);
-        if (!IClientRegistry(clientRegistryAddress).isEligibleClient(provider, productDefinitionId)) {
-            revert ClientNotEligible(provider, productDefinitionId);
+        if (!IParticipantRegistry(participantRegistryAddress).isEligibleParticipant(provider, productDefinitionId)) {
+            revert ParticipantNotEligible(provider, productDefinitionId);
         }
 
         ProductDefinitionStorage storage definition = _fulfillableProductDefinition(productDefinitionId);

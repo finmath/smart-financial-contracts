@@ -1,34 +1,34 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {IClientRegistry} from "../clientRegistry/IClientRegistry.sol";
-import {TradingContract, ITradingContractDirectory} from "./TradingContract.sol";
+import {IParticipantRegistry} from "../participantRegistry/IParticipantRegistry.sol";
+import {TradeableProductProgram, ITradingContractDirectory} from "./TradeableProductProgram.sol";
 
-/// @notice Creates and identifies the canonical trading contract of each participating client.
+/// @notice Creates and identifies the canonical trading contract of each registered participant.
 contract TradingContractFactory is ITradingContractDirectory {
     address public immutable productRegistry;
-    IClientRegistry public immutable clientRegistry;
-    mapping(address client => address tradingContract) public override tradingContractOf;
-    mapping(address tradingContract => address client) public override clientOf;
+    IParticipantRegistry public immutable participantRegistry;
+    mapping(address participant => address tradingContract) public override tradingContractOf;
+    mapping(address tradingContract => address participant) public override participantOf;
 
-    event TradingContractCreated(address indexed client, address indexed tradingContract);
-    error ClientNotActive(address client);
-    error TradingContractAlreadyExists(address client);
+    event TradingContractCreated(address indexed participant, address indexed tradingContract);
+    error ParticipantNotActive(address participant);
+    error TradingContractAlreadyExists(address participant);
 
-    constructor(address productRegistry_, address clientRegistry_) {
+    constructor(address productRegistry_, address participantRegistry_) {
         productRegistry = productRegistry_;
-        clientRegistry = IClientRegistry(clientRegistry_);
+        participantRegistry = IParticipantRegistry(participantRegistry_);
     }
 
-    /// @notice An active client opts in by creating its own directly addressable trading contract.
+    /// @notice An active participant opts in by creating its own directly addressable trading contract.
     function createTradingContract() external returns (address tradingContract) {
         if (tradingContractOf[msg.sender] != address(0)) revert TradingContractAlreadyExists(msg.sender);
-        if (clientOf[msg.sender] != address(0) || clientRegistry.clientStatus(msg.sender) != IClientRegistry.ClientStatus.Active) {
-            revert ClientNotActive(msg.sender);
+        if (participantOf[msg.sender] != address(0) || participantRegistry.participantStatus(msg.sender) != IParticipantRegistry.ParticipantStatus.Active) {
+            revert ParticipantNotActive(msg.sender);
         }
-        tradingContract = address(new TradingContract(msg.sender, productRegistry, clientRegistry));
+        tradingContract = address(new TradeableProductProgram(msg.sender, productRegistry, participantRegistry));
         tradingContractOf[msg.sender] = tradingContract;
-        clientOf[tradingContract] = msg.sender;
+        participantOf[tradingContract] = msg.sender;
         emit TradingContractCreated(msg.sender, tradingContract);
     }
 }

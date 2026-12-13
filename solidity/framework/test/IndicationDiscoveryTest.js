@@ -9,7 +9,7 @@ describe("Indication discovery", function () {
     beforeEach(async function () {
         ({ ethers } = await hre.network.create());
         [owner, outsider] = await ethers.getSigners();
-        curves = await (await ethers.getContractFactory("CurveIndications")).deploy(owner.address);
+        curves = await (await ethers.getContractFactory("ProductTermsIndications")).deploy(owner.address);
         await curves.waitForDeployment();
     });
 

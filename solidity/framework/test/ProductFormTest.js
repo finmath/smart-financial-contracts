@@ -8,7 +8,7 @@ describe("Product forms from factory schemas", function () {
         const { registry, definitionId, definitionVersion, issuerDesk, buyerDesk, issuer, buyer, indications, terms,
             couponPeriods, ethers, factory } = await deployFixedRateBondDemo();
         const formParams = { registry, definitionId, kind: "tradeRequest", recipientDesk: issuerDesk.target,
-            settlementCurrency: "EUR", actingClient: buyer.address };
+            settlementCurrency: "EUR", actingParticipant: buyer.address };
         const direct = await loadProductForm(formParams);
         expect(direct.fields.initialAggregateAmount.value).to.equal(null);
         expect(direct.fields.issuePrice).to.include({ value: "1000000", source: "field.default" });
@@ -42,12 +42,12 @@ describe("Product forms from factory schemas", function () {
         const sent = await eventArgs(await buyerDesk.sendTradeRequest(issuerDesk.target, definitionId, request.version, requestBytes),
             issuerDesk, "TradeRequested");
         await indications.connect(issuer).updateCurveQuote(publication.indicationId, { ...quote, couponRateBps: 0 });
-        const current = await loadProductForm({ ...formParams, kind: "deployment", actingClient: issuer.address });
+        const current = await loadProductForm({ ...formParams, kind: "deployment", actingParticipant: issuer.address });
         expect(current.fields["terms.interestRate"]).to.include({ value: "0", source: "quote.couponRateBps" });
         const historic = await loadProductForm({ ...formParams, blockTag: request.blockTag });
         expect(historic.fields.interestRate.value).to.equal("35000");
 
-        const fulfillment = { ...formParams, kind: "deployment", requestId: sent.tradeRequestId, actingClient: issuer.address };
+        const fulfillment = { ...formParams, kind: "deployment", requestId: sent.tradeRequestId, actingParticipant: issuer.address };
         const unselected = await loadProductForm(fulfillment);
         expect(unselected.action.status).to.equal("available");
         expect(unselected.quoteSelection.status).to.equal("selectionRequired");

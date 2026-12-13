@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { ZeroHash } from "ethers";
 import { loadProductForm } from "../client/productForm.js";
-import { confirmReviewedClientData } from "./helpers/clientRegistry.js";
+import { confirmReviewedParticipantData } from "./helpers/participantRegistry.js";
 import { deployFixedRateBondDemo, eventArgs } from "./helpers/fixedRateBondDemo.js";
 
 describe("Product form action availability", function () {
@@ -21,7 +21,7 @@ describe("Product form action availability", function () {
 
     async function actions(requestId, options = {}) {
         return Promise.all([
-            form({ actingClient: f.buyer.address, ...options }),
+            form({ actingParticipant: f.buyer.address, ...options }),
             form({ kind: "deployment", ...options }),
             form({ kind: "deployment", requestId, ...options })
         ]);
@@ -57,14 +57,14 @@ describe("Product form action availability", function () {
     it("checks the requester and issuer only for the actions that require their eligibility", async function () {
         const requestId = await openRequest();
         const active = await actions(requestId);
-        await f.clients.setClientStatus(f.buyer.address, 3);
+        await f.participants.setParticipantStatus(f.buyer.address, 3);
         const buyerSuspended = await actions(requestId);
         expect(buyerSuspended.map(entry => entry.action.status)).to.deep.equal(["blocked", "available", "blocked"]);
         expect(buyerSuspended[2].action.checks.requester).to.include({ status: "blocked", address: f.buyer.address });
         await f.issuerDesk.issueProduct.staticCall(f.definitionId, f.definitionVersion, f.payload);
 
-        await f.clients.setClientStatus(f.buyer.address, 2);
-        await f.clients.setClientStatus(f.issuer.address, 3);
+        await f.participants.setParticipantStatus(f.buyer.address, 2);
+        await f.participants.setParticipantStatus(f.issuer.address, 3);
         for (const entry of await actions(requestId)) {
             expect(entry.action.status).to.equal("blocked");
             expect(entry.action.checks.provider).to.include({ status: "blocked", address: f.issuer.address });
@@ -74,21 +74,21 @@ describe("Product form action availability", function () {
         expect(historical.map(entry => entry.action.status)).to.deep.equal(["available", "available", "available"]);
     });
 
-    it("distinguishes missing principals, self-requests, and a client without a canonical desk", async function () {
+    it("distinguishes missing principals, self-requests, and a participant without a canonical desk", async function () {
         const anonymous = await form();
         expect(anonymous.action.status).to.equal("unchecked");
         expect(anonymous.action.checks.requester).to.include({ status: "unchecked", address: null });
         expect(anonymous.action.checks.provider.status).to.equal("available");
         expect((await form({ kind: "deployment", recipientDesk: null })).action.status).to.equal("unchecked");
-        expect((await form({ kind: "deployment", recipientDesk: null, actingClient: f.issuer.address })).action.status)
+        expect((await form({ kind: "deployment", recipientDesk: null, actingParticipant: f.issuer.address })).action.status)
             .to.equal("available");
-        expect((await form({ actingClient: f.issuer.address })).action.reason).to.match(/itself/);
-        expect((await form({ kind: "deployment", actingClient: f.buyer.address })).action.reason).to.match(/does not own/);
+        expect((await form({ actingParticipant: f.issuer.address })).action.reason).to.match(/itself/);
+        expect((await form({ kind: "deployment", actingParticipant: f.buyer.address })).action.reason).to.match(/does not own/);
 
         const lei = "00000000000000000098", bic = "DEMOXXXX";
-        await f.clients.registerClient({ client: f.outsider.address, lei, bic });
-        await confirmReviewedClientData(f.clients, f.outsider, lei, bic);
-        const noDesk = await form({ actingClient: f.outsider.address });
+        await f.participants.registerParticipant({ participant: f.outsider.address, lei, bic });
+        await confirmReviewedParticipantData(f.participants, f.outsider, lei, bic);
+        const noDesk = await form({ actingParticipant: f.outsider.address });
         expect(noDesk.action.status).to.equal("blocked");
         expect(noDesk.action.reason).to.match(/no registered trading desk/);
         await expect(f.issuerDesk.connect(f.outsider).createTradeRequest(f.definitionId, f.definitionVersion, "0x"))

@@ -60,7 +60,7 @@ import { loadProductForm } from "./client/productForm.js";
 const issuerDeskAddress = await tradingDirectory.tradingContractOf(issuerAddress);
 const common = { registry, definitionId, recipientDesk: issuerDeskAddress, settlementCurrency: "EUR" };
 const requestForm = await loadProductForm({
-    ...common, kind: "tradeRequest", actingClient: buyerAddress,
+    ...common, kind: "tradeRequest", actingParticipant: buyerAddress,
     nominal: { value: "60006", scale: 2 }
 });
 console.table(requestForm.quoteSelection.options.map(option => ({
@@ -70,7 +70,7 @@ console.table(requestForm.quoteSelection.options.map(option => ({
 })));
 
 // After submission, use the requestId from TradeRequested on this issuer's desk.
-const issue = { ...common, kind: "deployment", actingClient: issuerAddress, requestId };
+const issue = { ...common, kind: "deployment", actingParticipant: issuerAddress, requestId };
 const issueForm = await loadProductForm(issue);
 console.log(issueForm.definitionStatus, issueForm.action.status, issueForm.action.reason);
 console.log(issueForm.fields["terms.interestRate"].source);               // request.payload.interestRate
@@ -171,7 +171,7 @@ Read `definitionStatus` together with `action.kind`, `action.status`,
 | `Suspended` | Blocked | Blocked | Active request at the same desk for this revision |
 | `Retired`, `Archived` | Blocked | Blocked | Blocked |
 
-`actingClient` identifies the participating client. For a new request specify
+`actingParticipant` identifies the participating client. For a new request specify
 the buyer and the provider's `recipientDesk`. Both clients must be eligible,
 have registered desks and be distinct. For issuance the registered desk identifies
 the issuer. An existing request identifies its buyer, whose eligibility is checked
@@ -286,7 +286,7 @@ coupon calls retain their own participant and callback authorization rules.
 | [FixedRateBond](FixedRateBond.sol) | Stores validated terms and schedule, commits the economic terms hash, manages the trade, calculates amounts due and exposes document views |
 | [FixedRateBondCouponSettlement](FixedRateBondCouponSettlement.sol) | Requests coupon payments, records callback commitments and settles successful or failed payments |
 | [CouponMath](../../smartProductFramework/products/CouponMath.sol) | Pure ACT/ACT ICMA for a single reference period, ACT/360 and ACT/365 Fixed coupon calculations, reusable across products |
-| `ClientRegistry` | Shared participant onboarding and eligibility |
+| `ParticipantRegistry` | Shared participant onboarding and eligibility |
 | `BondSettlementModules` | Immutable factory-selected asset and payment configuration |
 | `DemoToken` | Ordinary integer ERC-20 test balances, allocated once at construction |
 | `DemoPayment` | Explicit payer approval, operator-supplied outcome commitments and local cash transfers |

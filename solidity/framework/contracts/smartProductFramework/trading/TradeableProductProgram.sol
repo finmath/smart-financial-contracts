@@ -4,19 +4,19 @@ pragma solidity ^0.8.24;
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
-import {IClientRegistry} from "../clientRegistry/IClientRegistry.sol";
+import {IParticipantRegistry} from "../participantRegistry/IParticipantRegistry.sol";
 import {IProductDefinitionRegistry} from "../productDefinitionRegistry/IProductDefinitionRegistry.sol";
 import {IProductFactory} from "../productFactories/IProductFactory.sol";
 import {IProductIndication} from "../productIndications/IProductIndication.sol";
 
 interface ITradingContractDirectory {
-    function tradingContractOf(address client) external view returns (address);
-    function clientOf(address tradingContract) external view returns (address);
+    function tradingContractOf(address participant) external view returns (address);
+    function participantOf(address tradingContract) external view returns (address);
 }
 
-/// @notice One client's address for publishing indications and exchanging non-binding product requests.
+/// @notice One participant's address for publishing indications and exchanging non-binding product requests.
 /// @dev The recipient stores the request. Issuance registers a product; both parties agree on its terms in the product.
-contract TradingContract is ReentrancyGuard {
+contract TradeableProductProgram is ReentrancyGuard {
     using EnumerableSet for EnumerableSet.Bytes32Set;
     using ERC165Checker for address;
 
@@ -39,10 +39,10 @@ contract TradingContract is ReentrancyGuard {
         address product;
     }
 
-    address public immutable client;
+    address public immutable participant;
     ITradingContractDirectory public immutable tradingContractFactory;
     IProductDefinitionRegistry public immutable productRegistry;
-    IClientRegistry public immutable clientRegistry;
+    IParticipantRegistry public immutable participantRegistry;
     mapping(address operator => bool) public isOperator;
 
     uint256 private _nonce;
@@ -58,9 +58,9 @@ contract TradingContract is ReentrancyGuard {
     event TradeRequestRejected(bytes32 indexed tradeRequestId);
     event TradeRequestFulfilled(bytes32 indexed tradeRequestId, address indexed product);
 
-    error NotClient(address caller);
+    error NotParticipant(address caller);
     error UnknownTradingContract(address caller);
-    error ClientNotEligible(address client, bytes32 productDefinitionId);
+    error ParticipantNotEligible(address participant, bytes32 productDefinitionId);
     error NotRequester(address caller);
     error SelfRequest();
     error WrongDefinitionVersion(uint256 expected, uint256 actual);
@@ -72,31 +72,31 @@ contract TradingContract is ReentrancyGuard {
     error InvalidIndicationStatus(address productIndication, IProductIndication.IndicationStatus status);
     error UnsupportedIndicationCategory(address productIndication, bytes32 indicationCategory);
 
-    constructor(address client_, address productRegistry_, IClientRegistry clientRegistry_) {
-        client = client_;
+    constructor(address participant_, address productRegistry_, IParticipantRegistry participantRegistry_) {
+        participant = participant_;
         productRegistry = IProductDefinitionRegistry(productRegistry_);
-        clientRegistry = clientRegistry_;
+        participantRegistry = participantRegistry_;
         tradingContractFactory = ITradingContractDirectory(msg.sender);
     }
 
     modifier onlyTrader() {
-        if (msg.sender != client && !isOperator[msg.sender]) revert NotClient(msg.sender);
+        if (msg.sender != participant && !isOperator[msg.sender]) revert NotParticipant(msg.sender);
         _;
     }
 
-    /// @notice Authorize an application to manage this client's indications, requests and issuance.
+    /// @notice Authorize an application to manage this participant's indications, requests and issuance.
     function setOperator(address operator, bool allowed) external {
-        if (msg.sender != client) revert NotClient(msg.sender);
+        if (msg.sender != participant) revert NotParticipant(msg.sender);
         isOperator[operator] = allowed;
         emit OperatorSet(operator, allowed);
     }
 
-    /// @notice Publish this client's choice of indication for one current product revision.
+    /// @notice Publish this participant's choice of indication for one current product revision.
     function setProductIndication(bytes32 definitionId, uint256 expectedVersion, address productIndication, bytes32 indicationId)
         external onlyTrader
     {
         _requireActiveDefinition(definitionId, expectedVersion);
-        _requireEligible(client, definitionId);
+        _requireEligible(participant, definitionId);
         if (indicationId == bytes32(0) || !productIndication.supportsInterface(type(IProductIndication).interfaceId)) {
             revert InvalidProductIndication(productIndication, indicationId);
         }
@@ -138,22 +138,22 @@ contract TradingContract is ReentrancyGuard {
         partId = IProductIndication(productIndication).partIdForIndication(indicationId);
     }
 
-    /// @notice Send a request from this client's address to another participant's trading contract.
+    /// @notice Send a request from this participant's address to another participant's trading contract.
     function sendTradeRequest(
         address recipientDesk, bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external onlyTrader returns (bytes32 tradeRequestId) {
         return _recipient(recipientDesk).createTradeRequest(productDefinitionId, expectedVersion, productPayload);
     }
 
-    /// @notice Receive a request directly from a participating client or from its canonical trading contract.
+    /// @notice Receive a request directly from a registered participant or from its canonical trading contract.
     function createTradeRequest(bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload)
         external returns (bytes32 tradeRequestId)
     {
         address requester = _requester();
-        if (requester == client) revert SelfRequest();
+        if (requester == participant) revert SelfRequest();
         _requireActiveDefinition(productDefinitionId, expectedVersion);
         _requireEligible(requester, productDefinitionId);
-        _requireEligible(client, productDefinitionId);
+        _requireEligible(participant, productDefinitionId);
 
         tradeRequestId = keccak256(abi.encode(block.chainid, address(this), ++_nonce));
         _requests[tradeRequestId] = TradeRequest({
@@ -169,7 +169,7 @@ contract TradingContract is ReentrancyGuard {
         emit TradeRequested(productDefinitionId, requester, tradeRequestId);
     }
 
-    /// @notice Withdraw the client's outbound request through its own trading contract.
+    /// @notice Withdraw the participant's outbound request through its own trading contract.
     function withdrawSentTradeRequest(address recipientDesk, bytes32 tradeRequestId) external onlyTrader {
         _recipient(recipientDesk).withdrawTradeRequest(tradeRequestId);
     }
@@ -238,19 +238,19 @@ contract TradingContract is ReentrancyGuard {
     }
 
     function _requester() private view returns (address) {
-        address principal = tradingContractFactory.clientOf(msg.sender);
+        address principal = tradingContractFactory.participantOf(msg.sender);
         if (principal != address(0)) return principal;
         if (tradingContractFactory.tradingContractOf(msg.sender) == address(0)) revert UnknownTradingContract(msg.sender);
         return msg.sender;
     }
 
-    function _recipient(address desk) private view returns (TradingContract) {
-        if (tradingContractFactory.clientOf(desk) == address(0)) revert UnknownTradingContract(desk);
-        return TradingContract(desk);
+    function _recipient(address desk) private view returns (TradeableProductProgram) {
+        if (tradingContractFactory.participantOf(desk) == address(0)) revert UnknownTradingContract(desk);
+        return TradeableProductProgram(desk);
     }
 
     function _requireEligible(address party, bytes32 definitionId) private view {
-        if (!clientRegistry.isEligibleClient(party, definitionId)) revert ClientNotEligible(party, definitionId);
+        if (!participantRegistry.isEligibleParticipant(party, definitionId)) revert ParticipantNotEligible(party, definitionId);
     }
 
     function _requireActiveDefinition(bytes32 definitionId, uint256 expectedVersion) private view {

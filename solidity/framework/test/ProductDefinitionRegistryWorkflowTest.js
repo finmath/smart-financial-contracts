@@ -1,22 +1,22 @@
 import hre from "hardhat";
 import { expect } from "chai";
 import { keccak256, toUtf8Bytes, MaxUint256, ZeroAddress, ZeroHash } from "ethers";
-import { confirmReviewedClientData } from "./helpers/clientRegistry.js";
+import { confirmReviewedParticipantData } from "./helpers/participantRegistry.js";
 
 describe("Product definitions and per-party trading", function () {
-    let ethers, owner, alice, bob, carol, clients, registry, factory, terms;
+    let ethers, owner, alice, bob, carol, participants, registry, factory, terms;
     let desks, aliceDesk, bobDesk;
     const LEI = "00000000000000000098";
     const BIC = "DEMOXXXX";
     const ACTIVE = 1n, SUSPENDED = 2n, RETIRED = 3n;
     const REQUEST = { active: 1n, fulfilled: 2n, withdrawn: 3n, rejected: 4n, expired: 5n };
-    const CLIENT = { active: 2n, suspended: 3n, revoked: 4n };
+    const PARTICIPANT = { active: 2n, suspended: 3n, revoked: 4n };
 
-    async function onboard(client) {
-        await clients.registerClient({ client: client.address, lei: LEI, bic: BIC });
-        await confirmReviewedClientData(clients, client, LEI, BIC);
-        await desks.connect(client).createTradingContract();
-        return ethers.getContractAt("TradingContract", await desks.tradingContractOf(client.address), client);
+    async function onboard(participant) {
+        await participants.registerParticipant({ participant: participant.address, lei: LEI, bic: BIC });
+        await confirmReviewedParticipantData(participants, participant, LEI, BIC);
+        await desks.connect(participant).createTradingContract();
+        return ethers.getContractAt("TradeableProductProgram", await desks.tradingContractOf(participant.address), participant);
     }
 
     async function resource(type, mediaType, text) {
@@ -31,10 +31,10 @@ describe("Product definitions and per-party trading", function () {
     beforeEach(async function () {
         ({ ethers } = await hre.network.create());
         [owner, alice, bob, carol] = await ethers.getSigners();
-        clients = await (await ethers.getContractFactory("ClientRegistry")).deploy(owner.address);
-        await clients.waitForDeployment();
+        participants = await (await ethers.getContractFactory("ParticipantRegistry")).deploy(owner.address);
+        await participants.waitForDeployment();
         registry = await (await ethers.getContractFactory("ProductDefinitionRegistry"))
-            .deploy(clients.target);
+            .deploy(participants.target);
         await registry.waitForDeployment();
         desks = await ethers.getContractAt("TradingContractFactory", await registry.tradingContractFactory());
         const library = await (await ethers.getContractFactory("ProductLib")).deploy();
@@ -119,21 +119,21 @@ describe("Product definitions and per-party trading", function () {
             .to.deep.equal([ACTIVE, RETIRED]);
     });
 
-    it("creates one addressable trading contract per active client and follows shared ownership", async function () {
+    it("creates one addressable trading contract per active participant and follows shared ownership", async function () {
         expect(aliceDesk.target).not.to.equal(bobDesk.target);
-        expect(await aliceDesk.client()).to.equal(alice.address);
-        expect(await desks.clientOf(bobDesk.target)).to.equal(bob.address);
+        expect(await aliceDesk.participant()).to.equal(alice.address);
+        expect(await desks.participantOf(bobDesk.target)).to.equal(bob.address);
         expect(await desks.tradingContractOf(owner.address)).to.equal(ZeroAddress);
         await expect(desks.connect(alice).createTradingContract())
             .to.be.revertedWithCustomError(desks, "TradingContractAlreadyExists");
-        await clients.registerClient({ client: carol.address, lei: LEI, bic: BIC });
+        await participants.registerParticipant({ participant: carol.address, lei: LEI, bic: BIC });
         await expect(desks.connect(carol).createTradingContract())
-            .to.be.revertedWithCustomError(desks, "ClientNotActive");
+            .to.be.revertedWithCustomError(desks, "ParticipantNotActive");
 
         const definition = await publish("Shared administration");
-        await clients.transferOwnership(carol.address);
+        await participants.transferOwnership(carol.address);
         expect(await registry.owner()).to.equal(owner.address);
-        await clients.connect(carol).acceptOwnership();
+        await participants.connect(carol).acceptOwnership();
         expect(await registry.owner()).to.equal(carol.address);
         await expect(registry.setProductDefinitionStatus(definition, SUSPENDED))
             .to.be.revertedWithCustomError(registry, "UnauthorizedRegistryOwner").withArgs(owner.address);
@@ -160,7 +160,7 @@ describe("Product definitions and per-party trading", function () {
         await expect(bobDesk.withdrawTradeRequest(toBob))
             .to.be.revertedWithCustomError(bobDesk, "NotRequester");
         await expect(bobDesk.connect(alice).rejectTradeRequest(toBob))
-            .to.be.revertedWithCustomError(bobDesk, "NotClient");
+            .to.be.revertedWithCustomError(bobDesk, "NotParticipant");
 
         await bobDesk.connect(alice).withdrawTradeRequest(toBob);
         await aliceDesk.rejectTradeRequest(toAlice);
@@ -170,20 +170,20 @@ describe("Product definitions and per-party trading", function () {
         expect(await aliceDesk.getActiveTradeRequests(definition)).to.deep.equal([]);
     });
 
-    it("attributes delegated actions to the client and immediately revokes an operator's authority", async function () {
+    it("attributes delegated actions to the participant and immediately revokes an operator's authority", async function () {
         const definition = await publish("Application access");
         await expect(aliceDesk.connect(carol).sendTradeRequest(bobDesk.target, definition, 1n, "0x"))
-            .to.be.revertedWithCustomError(aliceDesk, "NotClient");
+            .to.be.revertedWithCustomError(aliceDesk, "NotParticipant");
         await aliceDesk.setOperator(carol.address, true);
         const tx = await aliceDesk.connect(carol).sendTradeRequest(bobDesk.target, definition, 1n, "0x");
         const id = (await eventArgs(tx, bobDesk, "TradeRequested")).tradeRequestId;
         expect((await bobDesk.tradeRequestState(id)).requester).to.equal(alice.address);
         await expect(aliceDesk.connect(carol).setOperator(owner.address, true))
-            .to.be.revertedWithCustomError(aliceDesk, "NotClient").withArgs(carol.address);
+            .to.be.revertedWithCustomError(aliceDesk, "NotParticipant").withArgs(carol.address);
 
         await aliceDesk.setOperator(carol.address, false);
         await expect(aliceDesk.connect(carol).withdrawSentTradeRequest(bobDesk.target, id))
-            .to.be.revertedWithCustomError(aliceDesk, "NotClient");
+            .to.be.revertedWithCustomError(aliceDesk, "NotParticipant");
         await aliceDesk.withdrawSentTradeRequest(bobDesk.target, id);
         expect((await bobDesk.tradeRequestState(id)).status).to.equal(REQUEST.withdrawn);
 
@@ -218,26 +218,26 @@ describe("Product definitions and per-party trading", function () {
             .to.be.revertedWithCustomError(bobDesk, "UnknownTradeRequest");
     });
 
-    it("rechecks both clients at request and issuance time while preserving withdrawal", async function () {
+    it("rechecks both participants at request and issuance time while preserving withdrawal", async function () {
         const definition = await publish("Current eligibility");
         const first = await request(bobDesk, alice, definition);
-        await clients.setClientStatus(alice.address, CLIENT.suspended);
+        await participants.setParticipantStatus(alice.address, PARTICIPANT.suspended);
         await expect(bobDesk.connect(alice).createTradeRequest(definition, 1n, "0x"))
-            .to.be.revertedWithCustomError(bobDesk, "ClientNotEligible").withArgs(alice.address, definition);
+            .to.be.revertedWithCustomError(bobDesk, "ParticipantNotEligible").withArgs(alice.address, definition);
         await expect(bobDesk.issueProductForRequests([first], "0x"))
-            .to.be.revertedWithCustomError(bobDesk, "ClientNotEligible").withArgs(alice.address, definition);
+            .to.be.revertedWithCustomError(bobDesk, "ParticipantNotEligible").withArgs(alice.address, definition);
         expect((await bobDesk.tradeRequestState(first)).status).to.equal(REQUEST.active);
         await bobDesk.connect(alice).withdrawTradeRequest(first);
-        await clients.setClientStatus(alice.address, CLIENT.active);
+        await participants.setParticipantStatus(alice.address, PARTICIPANT.active);
 
         const second = await request(bobDesk, alice, definition);
-        await clients.setClientStatus(bob.address, CLIENT.revoked);
+        await participants.setParticipantStatus(bob.address, PARTICIPANT.revoked);
         await expect(bobDesk.connect(alice).createTradeRequest(definition, 1n, "0x"))
-            .to.be.revertedWithCustomError(bobDesk, "ClientNotEligible").withArgs(bob.address, definition);
+            .to.be.revertedWithCustomError(bobDesk, "ParticipantNotEligible").withArgs(bob.address, definition);
         await expect(bobDesk.issueProductForRequests([second], "0x"))
-            .to.be.revertedWithCustomError(registry, "ClientNotEligible").withArgs(bob.address, definition);
+            .to.be.revertedWithCustomError(registry, "ParticipantNotEligible").withArgs(bob.address, definition);
         await expect(bobDesk.issueProduct(definition, 1n, "0x"))
-            .to.be.revertedWithCustomError(registry, "ClientNotEligible").withArgs(bob.address, definition);
+            .to.be.revertedWithCustomError(registry, "ParticipantNotEligible").withArgs(bob.address, definition);
         expect((await bobDesk.tradeRequestState(second)).product).to.equal(ZeroAddress);
     });
 
@@ -249,11 +249,11 @@ describe("Product definitions and per-party trading", function () {
             .to.be.revertedWithCustomError(registry, "ProductDefinitionNotActive").withArgs(definition, SUSPENDED);
         await expect(bobDesk.issueProduct(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(registry, "ProductDefinitionNotActive").withArgs(definition, SUSPENDED);
-        await clients.setClientStatus(bob.address, CLIENT.suspended);
+        await participants.setParticipantStatus(bob.address, PARTICIPANT.suspended);
         await expect(bobDesk.issueProductForRequests([first], "0x"))
-            .to.be.revertedWithCustomError(registry, "ClientNotEligible").withArgs(bob.address, definition);
+            .to.be.revertedWithCustomError(registry, "ParticipantNotEligible").withArgs(bob.address, definition);
         expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([first]);
-        await clients.setClientStatus(bob.address, CLIENT.active);
+        await participants.setParticipantStatus(bob.address, PARTICIPANT.active);
         await bobDesk.issueProductForRequests([first], "0x");
         expect((await bobDesk.tradeRequestState(first)).status).to.equal(REQUEST.fulfilled);
     });
@@ -269,7 +269,7 @@ describe("Product definitions and per-party trading", function () {
         await expect(registry.connect(bob).issueProduct(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(registry, "UnrecognizedTradingContract").withArgs(bob.address);
         await expect(bobDesk.connect(alice).issueProductForRequests([first], "0x"))
-            .to.be.revertedWithCustomError(bobDesk, "NotClient").withArgs(alice.address);
+            .to.be.revertedWithCustomError(bobDesk, "NotParticipant").withArgs(alice.address);
         await expect(bobDesk.issueProductForRequests([first, first], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "InvalidTradeRequestStatus").withArgs(first, REQUEST.fulfilled);
         const otherDefinition = await publish("Independent offering");

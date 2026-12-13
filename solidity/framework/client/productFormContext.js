@@ -36,13 +36,13 @@ async function loadGlossary(schema, provider, at) {
 
 async function registeredDesk(registry, recipientDesk, provider, at) {
     const directory = new Contract(await registry.tradingContractFactory(at),
-        ["function clientOf(address) view returns (address)"], provider);
+        ["function participantOf(address) view returns (address)"], provider);
     const deskAddress = getAddress(recipientDesk);
-    const deskClient = await directory.clientOf(deskAddress, at);
-    if (deskClient === ZeroAddress) {
+    const deskParticipant = await directory.participantOf(deskAddress, at);
+    if (deskParticipant === ZeroAddress) {
         throw new Error("The recipient desk is not registered with this product registry");
     }
-    return { desk: new Contract(deskAddress, deskAbi, provider), deskClient };
+    return { desk: new Contract(deskAddress, deskAbi, provider), deskParticipant };
 }
 
 async function readRequest(desk, requestId, at) {
@@ -73,7 +73,7 @@ async function decodeRequest(state, schemas, at) {
  * Read the schema and desk sources at a common mined height. blockHash is the initially observed header.
  * NO_PRODUCT_FORM_SCHEMA means the application needs a product-specific encoder.
  */
-export async function loadProductFormContext({ registry, definitionId, kind, recipientDesk, actingClient, requestId,
+export async function loadProductFormContext({ registry, definitionId, kind, recipientDesk, actingParticipant, requestId,
     symbolId, selectedQuote, settlementCurrency, nominal, blockTag = "latest" }) {
     if (kind !== "tradeRequest" && kind !== "deployment") throw new Error("Unknown product form kind");
     if (requestId != null && (kind !== "deployment" || recipientDesk == null)) {
@@ -94,7 +94,7 @@ export async function loadProductFormContext({ registry, definitionId, kind, rec
         throw error;
     }
     const schemas = new Contract(schemaProviderAddress, schemasAbi, provider);
-    const [json, { desk, deskClient }] = await Promise.all([
+    const [json, { desk, deskParticipant }] = await Promise.all([
         kind === "deployment" ? schemas.deploymentSchema(at) : schemas.tradeRequestSchema(at),
         recipientDesk == null ? {} : registeredDesk(registry, recipientDesk, provider, at)
     ]);
@@ -108,7 +108,7 @@ export async function loadProductFormContext({ registry, definitionId, kind, rec
         requestState.productDefinitionVersion === definition.version;
     const [request, { definitionStatus, action }] = await Promise.all([
         matchesDefinition ? decodeRequest(requestState, schemas, at) : undefined,
-        resolveProductAction({ registry, definition, definitionId, kind, actingClient, deskClient, requestState, requestId, provider, at })
+        resolveProductAction({ registry, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, provider, at })
     ]);
     const nominalField = schema.quoteContext?.requestNominal;
     const storedNominal = request?.payload[nominalField?.field];

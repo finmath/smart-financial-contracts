@@ -134,11 +134,11 @@ interface IProductDefinitionRegistry {
 
     // ------------------------------ Read API ------------------------------ */
 
-    /// @notice Returns the current owner of the associated client registry.
+    /// @notice Returns the current owner of the associated participant registry.
     function owner() external view returns (address);
 
-    /// @notice Returns the client registry of the product definition registry.
-    function clientRegistryAddress() external view returns (address clientRegistryAddress);
+    /// @notice Returns the participant registry of the product definition registry.
+    function participantRegistryAddress() external view returns (address participantRegistryAddress);
 
     /// @notice Factory for the party trading contracts authorized to initiate issuance.
     function tradingContractFactory() external view returns (address);

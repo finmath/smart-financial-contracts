@@ -121,8 +121,8 @@ describe("Product form source selection", function () {
         const stored = await issuerDesk.tradeRequestState(f.requestId);
         const requestId = await request(stored.productPayload);
         const input = { kind: "deployment", recipientDesk: issuerDesk.target, requestId };
-        const unofficialDesk = await (await ethers.getContractFactory("TradingContract")).deploy(
-            f.issuer.address, registry.target, f.clients.target
+        const unofficialDesk = await (await ethers.getContractFactory("TradeableProductProgram")).deploy(
+            f.issuer.address, registry.target, f.participants.target
         );
         await unofficialDesk.waitForDeployment();
         await rejects(form({ ...input, recipientDesk: unofficialDesk.target }), /desk is not registered/i);
@@ -150,12 +150,12 @@ describe("Product form source selection", function () {
 
     it("preserves EUR buyer wishes when the issuer replaces its offer with a USD quote paying back 95 percent", async function () {
         await assignQuotes([quote("A", 350)]);
-        const buyerForm = await form({ actingClient: f.buyer.address });
+        const buyerForm = await form({ actingParticipant: f.buyer.address });
         expect(buyerForm.fields.interestRate).to.include({ value: "35000", source: "quote.couponRateBps" });
         const wishes = Object.fromEntries(Object.entries(buyerForm.fields).map(([field, hint]) => [field, hint.value]));
         wishes.initialAggregateAmount = "30003";
         const requestId = await request(AbiCoder.defaultAbiCoder().encode(buyerForm.schema.abiInputs, [wishes]));
-        const replacement = await (await f.ethers.getContractFactory("CurveIndications")).deploy(f.issuer.address);
+        const replacement = await (await f.ethers.getContractFactory("ProductTermsIndications")).deploy(f.issuer.address);
         await assignQuotes([{ ...quote("B", 600), currency: "USD", redemptionValueE8: 9_500_000_000n }], replacement);
 
         const params = { kind: "deployment", requestId };
@@ -191,7 +191,7 @@ describe("Product form source selection", function () {
         expect(redemption(updated)).to.include({ value: "1000000", source: "field.default" });
         const current = updated.quoteSelection.options[0].reference;
         expect(current.quoteVersion).not.to.equal(selectedQuote.quoteVersion);
-        const other = await (await f.ethers.getContractFactory("CurveIndications")).deploy(f.issuer.address);
+        const other = await (await f.ethers.getContractFactory("ProductTermsIndications")).deploy(f.issuer.address);
         await assignQuotes([{ ...quote("FIXED", 351), redemptionValueE8: 9_400_000_000n }], other);
         const switched = await form({ ...params, selectedQuote: current });
         expect(switched.quoteSelection.options[0].reference.quoteHash).to.equal(current.quoteHash);
@@ -230,7 +230,7 @@ describe("Product form source selection", function () {
     it("compares the quote band in currency units, leaves deviations editable and requires consent for an unchecked currency", async function () {
         const { curves, curveId } = await assignQuotes([{ ...quote("BAND", 350), minNotionalE8: 100n * 10n ** 8n,
             maxNotionalE8: 300n * 10n ** 8n }]);
-        const params = { actingClient: f.buyer.address };
+        const params = { actingParticipant: f.buyer.address };
         for (const [value, status] of [["9999", "outside"], ["10000", "within"], ["25000", "within"], ["30000", "within"], ["30001", "outside"]]) {
             const result = await form({ ...params, nominal: { value, scale: 2 } });
             expect(result.action.status).to.equal("available");

@@ -15,7 +15,7 @@ import {IRepresentableStateVersioned} from "../../erc8100/IRepresentableState.so
 import {BondSettlementModules, IPaymentOracleConfiguration, IVersionedPaymentOracleConfiguration} from "./BondSettlementModules.sol";
 import {CommonDeploymentParams} from "../../smartProductFramework/productFactories/ProductDeploymentTypes.sol";
 
-import {IClientRegistry} from "../../smartProductFramework/clientRegistry/IClientRegistry.sol";
+import {IParticipantRegistry} from "../../smartProductFramework/participantRegistry/IParticipantRegistry.sol";
 import {DemoAssetLocking} from "./demo/DemoAssetLocking.sol";
 import {IDecryptionContractInceptionCallback} from "@finmath.net/dvp/contracts/IDecryptionContractInceptionCallback.sol";
 
@@ -92,8 +92,8 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
     /// @dev Permanently bound to this bond at deployment.
     address public immutable paymentContract;
 
-    /// @notice Client-only registry used for eligibility checks.
-    address public immutable clientRegistry;
+    /// @notice Participant-only registry used for eligibility checks.
+    address public immutable participantRegistry;
 
     /// @notice Deployment-time commitment to the economics and finalized product terms template.
     bytes32 public immutable economicTermsHash;
@@ -214,8 +214,8 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
         if (p.buyer == common.productProvider) revert InvalidCounterparty(p.buyer);
         if (modules.assetToken.code.length == 0) revert InvalidSettlementContract(modules.assetToken);
         if (modules.paymentContract.code.length == 0) revert InvalidSettlementContract(modules.paymentContract);
-        address registry = IProductDefinitionRegistry(common.productRegistry).clientRegistryAddress();
-        if (registry == address(0)) revert ZeroAddress("clientRegistry");
+        address registry = IProductDefinitionRegistry(common.productRegistry).participantRegistryAddress();
+        if (registry == address(0)) revert ZeroAddress("participantRegistry");
         FixedRateBondSpec.validate(payload, block.timestamp);
         couponPeriods = payload.couponPeriods;
 
@@ -225,7 +225,7 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
         buyer = p.buyer;
         assetToken = modules.assetToken;
         paymentContract = modules.paymentContract;
-        clientRegistry = registry;
+        participantRegistry = registry;
 
         initialAggregateAmount = p.initialAggregateAmount;
         specifiedDenomination = p.specifiedDenomination;
@@ -278,7 +278,7 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
         }
         _requireTradeAuthorization(issuer);
         _requireTradeEconomics(inceptor, counterparty, position, paymentAmount);
-        if (!IClientRegistry(clientRegistry).isEligibleClient(buyer, productDefinitionId)) {
+        if (!IParticipantRegistry(participantRegistry).isEligibleParticipant(buyer, productDefinitionId)) {
             revert BuyerNotEligible(buyer);
         }
         (address documentation, bytes32 supplied) = ProductLib.decodeOfferData(tradeData);

@@ -12,7 +12,7 @@ import {IPontesDirectPayment, IPontesDirectPaymentCallback} from "./IPontesDirec
  * @title PontesPaymentContract
  * @notice Asset-agnostic, multi-leg ERC-7573 payment contract for Pontes.
  * @dev An eligible requester opens a leg and chooses its complete context and callback. The contract never inspects
- *      the callback or imports product, registry, token or client-registry interfaces.
+ *      the callback or imports product, registry, token or participant-registry interfaces.
  *      The payer's oracle verifies both generated references before execution is enabled.
  */
 contract PontesPaymentContract is
