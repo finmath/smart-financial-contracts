@@ -1,0 +1,204 @@
+@startuml
+title Smart Product Framework — Key Attributes\n<size:14>Participant programs and product offerings</size>
+hide empty members
+hide circle
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam backgroundColor #FDFEFE
+skinparam ArrowColor #475569
+skinparam nodesep 35
+skinparam ranksep 42
+skinparam packageStyle folder
+skinparam package {
+  BackgroundColor #F6F9FC
+  BorderColor #8295A8
+  FontColor #30465A
+  FontSize 18
+}
+skinparam class {
+  FontStyle bold
+  BackgroundColor #EAF3FA
+  BorderColor #486780
+  BackgroundColor<<record>> #FFF9ED
+  BorderColor<<record>> #917750
+  BackgroundColor<<address>> #FFF9ED
+  BorderColor<<address>> #917750
+}
+
+package "Participants" as PkgParticipants {
+  class " " as ParticipantsTop #transparent;line:transparent
+
+  class "ParticipantRegistry" as Directory <<contract>> {
+    getParticipant(party) : Participant
+    activeProgramsOf(party) : address[]
+    participantOfProgram(program) : address
+    isActiveProgram(program, productRegistry) : bool
+    createProgram(productRegistry) : address
+    setProgramActive(program, active)
+  }
+
+  class Participant <<address>> {
+    participant : address
+    -- Registry record --
+    status : ParticipantStatus
+    lei : string
+    bic : string
+  }
+}
+
+package "Trading" as PkgTrading {
+  class " " as TradingTop #transparent;line:transparent
+
+  class "TradeableProductProgram" as Program <<contract>> {
+    participant : address
+    productRegistry : address
+    participantRegistry : address
+    isOperator : address → bool
+    -- Program reads --
+    offeringCount() : uint256
+    offeringRevisions(index) : OfferingRevision
+    offerings(definitionId, version) : ProductOffering
+    offeringParticipants(definitionId, version) : address[]
+    isEligibleCounterparty(id, version, party) : bool
+    tradeRequestState(requestId) : TradeRequest
+  }
+
+  class Operator <<address>> {
+    operator : address
+  }
+
+  class "TradeRequest" as Request <<record>> {
+    -- Requested revision --
+    productDefinitionId : bytes32
+    productDefinitionVersion : uint256
+    -- Request data --
+    requester : address
+    status : TradeRequestStatus
+    productPayload : bytes
+  }
+
+  class "ProductOffering" as Offering <<record>> {
+    -- Key (OfferingRevision) --
+    productDefinitionId : bytes32
+    productDefinitionVersion : uint256
+    -- Offering data --
+    currentLegalDocument : address
+    productIndication : address
+    indicationId : bytes32
+  }
+
+  class "TextResource" as LegalDocument <<contract>> {
+    -- Legal document XSLT transform --
+    resourceType : bytes32
+    mediaType : string
+    contentHash : bytes32
+  }
+}
+
+package "Product Definitions (Smart Financial Contracts)" as PkgDefinitions {
+  class " " as DefinitionsTop #transparent;line:transparent
+
+  class "ProductDefinitionRegistry" as Registry <<contract>> {
+    participantRegistryAddress : address
+    getProductDefinition(id) : ProductDefinitionView
+  }
+
+  class "ProductDefinitionView" as Definition <<record>> {
+    name : string
+    version : uint256
+    status : ProductDefinitionStatus
+    -- productDefinition --
+    productFactory : address
+    productTermsTemplate : address
+  }
+
+  class "TextResource" as TermsTemplate <<contract>> {
+    -- ERC-8100 XML template --
+    resourceType : bytes32
+    mediaType : string
+    contentHash : bytes32
+  }
+
+  package "FixedRateBond" as PkgBond #EFF4F8 {
+    class "FixedRateBondFactory" as Factory <<contract>> {
+      {field} acceptedIndicationCategory : bytes32 = keccak256("CURVE")
+      schemaProvider : address
+      assetToken : address
+      paymentContract : address
+    }
+
+    class "FixedRateBond" as Product <<contract>> {
+      issuer : address
+      buyer : address
+      initialAggregateAmount : uint256
+      interestRate : uint256
+      maturityDate : uint64
+      tradeStatus : TradeStatus
+      issuingProgram : address {readOnly}
+      productTermsTemplate : address {readOnly}
+      legalDocumentation : address
+      legalDocumentationHash : bytes32
+    }
+
+    class "FixedRateBondSchemas" as Schemas <<contract>> {
+      {field} _parameterGlossary : address (TextResource)
+      -- IProductSchemas --
+      tradeRequestSchema() : string
+      deploymentSchema() : string
+    }
+
+    class "ProductTermsIndications" as Indications <<contract>> {
+      _payloads : bytes32 → CurvePayload
+      -- CurvePayload --
+      activeSymbols : string[]
+      quotesBySymbol : bytes32 → QuoteStorage
+      -- Quote APIs --
+      activeQuotes(curveId) : QuoteView[]
+      quoteVersion(curveId, symbolId) : uint256
+    }
+  }
+}
+
+Directory "0..*" -[#0F766E,bold]-> "0..*" Participant : registers
+Directory "1" -[#79499B,bold]-> "0..*" Program : deploys and lists
+Participant "1" -[#79499B,bold]-> "0..*" Program : controls programs
+Program::isOperator "0..*" -[#0F766E,bold]right-> "0..*" Operator : authorizes
+Program "1" --> "0..*" Request : stores as recipient
+Participant "1" -[#79499B,bold]-> "0..*" Request : may request directly
+Program "0..*" -[#0F766E,bold]left-> "0..*" Program : sends requests\nto peers
+
+Program "1" -[#79499B,bold]-> "0..*" Offering : publishes
+Offering "0..*" -[#79499B,bold]-> "0..*" Participant : whitelists
+Request "0..*" -[#79499B,bold]right-> "1" Offering : requests terms
+Offering "0..*" -[#79499B,bold]-> "1" Definition : selects revision
+Offering "0..*" -[#79499B,bold]-> "0..1" Indications : selects indication ID
+Offering "0..*" -[#79499B,bold]-> "1" LegalDocument : current legal\ndocument
+
+Program "0..*" -left-> "1" Registry : requests issuance
+Registry "0..*" -right-> "1" Directory : verifies program\nand provider
+Registry "1" --> "0..*" Definition : returns current\nrevision
+Definition "0..*" --> "1" Factory : selects factory
+Definition "0..*" --> "1" TermsTemplate : terms template
+Factory "0..*" --> "0..1" Schemas : schema provider
+Factory "1" --> "0..*" Product : deploys
+Product "0..*" -[#79499B,bold]up-> "1" Program : issuingProgram
+Product "0..*" -up-> "1" Definition : pins revision
+Product "0..*" -up-> "1" TermsTemplate : pins at deployment
+Request "0..*" --> "0..1" Product : product (fulfilled by)
+Product "0..*" -right-> "0..1" LegalDocument : pins at first\nsuccessful offer
+
+' Invisible anchors keep the three package tabs on the same row.
+ParticipantsTop -[hidden]right- TradingTop
+TradingTop -[hidden]right- DefinitionsTop
+ParticipantsTop -[hidden]down- Directory
+TradingTop -[hidden]down- Program
+DefinitionsTop -[hidden]down- Registry
+Directory -[hidden]right- Program
+Program -[hidden]right- Registry
+
+legend bottom
+  <color:#79499B><b>Purple links</b></color> show relationships introduced since PR #155.
+  The program checks participant eligibility and the whitelist for each offering revision.
+  1 = exactly one   |   0..1 = optional   |   0..* = any number   |   key → value = mapping
+endlegend
+@enduml

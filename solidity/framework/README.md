@@ -3,12 +3,24 @@
 This directory contains the Smart Product Framework and demo implementations
 originally distributed through the ERC-8100 repository
 (`representable-contract-state`). The maintained core includes product definitions,
-factories, client approval, indications, XML representation and settlement helpers.
+factories, participant approval, indications, XML representation and settlement helpers.
 The original bond and interest-rate-swap demos and the FX Spot Trade demo have
 separate Foundry projects.
 The maintained [fixed-rate bond example](contracts/examples/fixedRateBond/README.md)
 runs with the core Hardhat tests and uses an existing ERC-20 asset and a local
 payment adapter for delivery, coupon payments and redemption between participant wallets.
+
+## Components and interfaces
+
+[![Smart Product Framework showing participants, trading programs, product definitions and the fixed-rate bond](doc/smart-product-framework-attributes-target.png)](doc/smart-product-framework-attributes-target.png)
+
+An active participant can run several programs or request trades directly.
+Each program publishes its offerings and stores its incoming requests. Several
+requests for the same definition revision can be fulfilled by one issued product.
+
+Each definition revision pairs a factory with a finalized ERC-8100 XML template.
+The bond pins that template at deployment and the offering's legal document at
+its first successful offer. [PlantUML source](doc/smart-product-framework-attributes-target.puml) · [Design notes and earlier diagrams](doc/trading-programs.md)
 
 ## Build and test
 
@@ -52,7 +64,7 @@ Their existing source copies in `representable-contract-state` remain available.
 
 | Location | Purpose |
 | --- | --- |
-| `contracts/smartProductFramework/` | Product definitions, factories, client registry, party trading contracts and indications |
+| `contracts/smartProductFramework/` | Product definitions, factories, participant registry, trading programs and indications |
 | `contracts/erc8100/` | Representable-state interfaces and text resources |
 | `contracts/dvp/` | Settlement and decryption helpers |
 | [`contracts/examples/fixedRateBond/`](contracts/examples/fixedRateBond/README.md) | Fixed-rate bond issuance rules, factory, bond and coupon settlement with local demo adapters |
@@ -72,29 +84,22 @@ must use the ABI of the deployed resource.
 
 ## Trading between parties
 
-Deploy `ProductDefinitionRegistry(clientRegistryAddress)`. Its administrative
-owner follows `ClientRegistry.owner()`, including ownership transfers. The
-administrator versions each definition as a pair consisting of its product
-factory and finalized XML terms template. Each issued product can use its own
-legal documentation, even when several products share a definition revision.
+Deploy `ParticipantRegistry(admin)`, then `ProductDefinitionRegistry(participantRegistryAddress)`.
+The catalog follows `ParticipantRegistry.owner()`. The admin onboards participants
+and publishes versioned pairs of product factories and finalized XML templates.
+The admin can run both registries without joining as a trading party.
 
-For an installation that used registry-wide indications, deploy the new product
-registry against the existing client registry. Publish definitions with factories
-configured for the new registry. Each participant creates its desk in the new
-directory and explicitly assigns the indications it offers. Existing requests
-and issued products remain accessible at their original contract addresses.
-For automatic quote prefilling, republish legacy curves through a contract that
-advertises `IActiveQuotes`, or expose them through an adapter implementing that
-interface. The adapter must convert any prices quoted as fractions of par to
-percentages of nominal. Existing curves can still be assigned for manual use.
+An active participant calls `participantRegistry.createProgram(productRegistryAddress)`.
+The registry deploys a `TradeableProductProgram` and records its controller.
+Use `activeProgramsOf(participant)` to discover programs and
+`isActiveProgram(program, productRegistryAddress)` to check the selected catalog.
+The participant can call `setProgramActive(program, false)` to deactivate a
+program and `program.setOperator(application, true)` to delegate trading actions.
 
-An active client calls `createTradingContract()` on the factory returned by
-`registry.tradingContractFactory()`. Applications use
-`factory.tradingContractOf(client)` to discover that party's trading address.
-A client can authorize an application with `setOperator(application, true)` on
-its own trading contract and revoke it there later. This grants access to
-indication assignment, requests and product issuance. Agreement and settlement use the permissions
-of the individual product.
+The provider publishes a revision with `program.setOffering(id, version, legalDocument)`.
+It can publish its own legal XSLT as a finalized `TextResource` or reuse one.
+Call `program.setOfferingParticipant(id, version, buyer, true)` to admit a buyer.
+Browse with `offeringCount()`, `offeringRevisions(index)`, and `offerings(id, version)`.
 
 Each provider can publish an indication for a definition revision with
 `providerDesk.setProductIndication(id, version, indicationAddress, indicationId)`.
@@ -133,21 +138,20 @@ See the [form client](client/productForm.js) and
 The following workflow shows a buyer approaching an issuer.
 
 1. Read the current revision using `registry.productDefinitionState(id).version`.
-   From the buyer's trading contract call
-   `sendTradeRequest(issuerTradingAddress, id, version, requestPayload)`, using
-   the request schema to encode the six bond inputs when requesting a fixed-rate bond. The buyer
-   can also call `createTradeRequest(id, version, requestPayload)` directly on the
-   issuer's trading contract. Both routes record the same buyer identity.
-2. Read the request ID from `TradeRequested` on the issuer's trading contract.
+   The buyer can call `createTradeRequest(id, version, requestPayload)` directly on
+   the issuer's program, using the request schema to encode the six bond inputs.
+   A buyer with a program can also call its `sendTradeRequest` method. Both routes
+   record the same participant as requester.
+2. Read the request ID from `TradeRequested` on the issuer's program.
    That contract holds the request and exposes `tradeRequestState(requestId)`
    and `getActiveTradeRequests(id)`. The buyer may withdraw it and the issuer
    may reject it. A new definition revision or retirement expires open requests.
    Suspension pauses new requests while allowing existing requests to be fulfilled.
 3. The issuer calls `issueProductForRequests(requestIds, productPayload)` on its
-   own trading contract. The clients must still be eligible for the definition.
+   own program. Each requester must still be eligible for the offering.
    The product registry deploys through the anchored factory and registers the
    product. A provider can also issue directly from an active definition through
-   its trading contract's `issueProduct(id, version, productPayload)`. A fulfilled
+   its program's `issueProduct(id, version, productPayload)`. A fulfilled
    request points to this instance. A newly created bond is still `Inactive`.
 4. The issuer makes an offer through the bond's ERC-6123 `inceptTrade` method.
    Its `tradeData` contains the address of the finalized legal documentation
@@ -155,17 +159,17 @@ The following workflow shows a buyer approaching an issuer.
    the generated trade ID and all six original inception fields. Confirmation
    fixes the agreement and enables delivery.
 
-Use `registry.isRegisteredProduct(product)` to verify provenance. Index trading
-contract events for request history and registry events for definitions and issues.
+Use `registry.isRegisteredProduct(product)` to verify provenance. Index program events for request history and registry events for definitions and issues.
 The active-request getter returns the entire set for a definition and recipient.
 For large inboxes, index the events and check the current definition revision and status.
 Deployments using the earlier registry keep their original addresses and state.
-Applications integrating a new deployment should discover its trading factory and
-read each request at the recipient's trading address.
+For a new deployment, discover programs through its participant registry and read
+each request at its recipient program.
 
 ### Legal documentation for an issued product
 
-The issuer publishes the legal text in a single finalized `TextResource`.
+The issuer selects the finalized legal `TextResource` on the program offering.
+Updating that selection affects bonds which have yet to make their first successful offer.
 The first successful `inceptTrade` records that resource's address and content
 hash for the lifetime of the product. Several issued products can reuse the
 same resource. The text is publicly readable on a public chain.

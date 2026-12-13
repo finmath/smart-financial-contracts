@@ -29,7 +29,7 @@ JSON descriptor per stage. The optional schema extension is used by form clients
 
 | Getter | ABI inputs |
 | --- | --- |
-| `IProductSchemas.tradeRequestSchema()` | One `request` tuple with `initialAggregateAmount`, `maturityDate`, `settlementDate`, `interestRate`, `couponsPerYear` and `issuePrice`, in that order. The receiving desk records the requesting client. |
+| `IProductSchemas.tradeRequestSchema()` | One `request` tuple with `initialAggregateAmount`, `maturityDate`, `settlementDate`, `interestRate`, `couponsPerYear` and `issuePrice`, in that order. The receiving program records the requesting participant. |
 | `IProductSchemas.deploymentSchema()` | One `payload` tuple with the full `terms` and `couponPeriods[]`. The issuer supplies the buyer, denomination, applicable dates, redemption percentage and complete coupon schedule alongside the requested economic inputs. |
 
 Each descriptor's `abiInputs` gives the ordered Solidity ABI parameters. Each leaf in `fields`
@@ -50,14 +50,18 @@ for the optional `IActiveQuotes` ERC-165 capability before reading the active qu
 The following example assumes the settlement configuration establishes EUR, and the
 buyer wants EUR 600.06. Supply the actual product or settlement currency from that
 configuration. Each quote's own currency is the other side of the comparison.
-Run the examples from `solidity/framework/` with an ethers registry contract and
-the directory returned by `registry.tradingContractFactory()`. [Form client](../../../client/productForm.js)
+Run the examples from `solidity/framework/` with the product registry and the
+`ParticipantRegistry` at `registry.participantRegistryAddress()`. The buyer selects
+a program from the issuer's active programs. The form checks that the selected
+program belongs to this product catalog. [Form client](../../../client/productForm.js)
 
 ```js
-import { AbiCoder } from "ethers";
+import { AbiCoder, getAddress } from "ethers";
 import { loadProductForm } from "./client/productForm.js";
 
-const issuerDeskAddress = await tradingDirectory.tradingContractOf(issuerAddress);
+const programs = await participants.activeProgramsOf(issuerAddress);
+const issuerDeskAddress = getAddress(selectedProgramAddress);
+if (!programs.includes(issuerDeskAddress)) throw new Error("Select an active program of this issuer");
 const common = { registry, definitionId, recipientDesk: issuerDeskAddress, settlementCurrency: "EUR" };
 const requestForm = await loadProductForm({
     ...common, kind: "tradeRequest", actingParticipant: buyerAddress,
@@ -163,7 +167,8 @@ the issuer chooses the final terms, and only the later ERC-6123 exchange establi
 ### Action availability and submission
 
 Read `definitionStatus` together with `action.kind`, `action.status`,
-`action.reason` and `action.checks`. The table assumes eligible clients.
+`action.reason` and `action.checks`. The table assumes the issuer's program
+offers the revision and the participants meet the offering's eligibility rules.
 
 | Definition | New request (`tradeRequest`) | Direct issue (`directIssue`) | Issue for request (`issueForRequest`) |
 | --- | --- | --- | --- |
@@ -171,11 +176,12 @@ Read `definitionStatus` together with `action.kind`, `action.status`,
 | `Suspended` | Blocked | Blocked | Active request at the same desk for this revision |
 | `Retired`, `Archived` | Blocked | Blocked | Blocked |
 
-`actingParticipant` identifies the participating client. For a new request specify
-the buyer and the provider's `recipientDesk`. Both clients must be eligible,
-have registered desks and be distinct. For issuance the registered desk identifies
-the issuer. An existing request identifies its buyer, whose eligibility is checked
-again. Missing participant information gives an `unchecked` check. A known
+`actingParticipant` identifies the buyer on a request form. The buyer and issuer
+must be distinct active participants, and the issuer's offering must whitelist the
+buyer. A buyer with zero programs can call `createTradeRequest` on the issuer's
+program directly. The form exposes the offering's `currentLegalDocument`.
+The issuer's program rechecks requesters at fulfillment. The bond checks the
+actual buyer named in the deployment payload. Missing participant information gives an `unchecked` check. A known
 failure takes precedence and yields `blocked`. Blocked forms can still be viewed.
 The contracts enforce the execution-time rules, including operator authority.
 
@@ -219,17 +225,17 @@ discovers the schema provider and shared glossary, then issues and verifies a bo
 
 ## Lifecycle
 
-1. Deploy the existing asset, cash token, client and product registries, resources,
-   indications, payment adapter and linked libraries. The registry administrator
-   publishes a definition whose factory fixes the asset and payment addresses.
-   The buyer and issuer each open a trading contract. The buyer sends a
-   nonbinding request to the issuer's trading address. The issuer uses that
-   contract to create the bond through the product registry at the requested
-   definition revision. The payment operator authorizes the bond in the adapter.
+1. The administrator publishes the bond factory and ERC-8100 XML template as a
+   product definition. The issuer calls `participants.createProgram(registry.target)`,
+   publishes or reuses a finalized legal XSLT resource, and uses `setOffering` and
+   `setOfferingParticipant` to offer the revision to the buyer. The buyer sends a
+   nonbinding request to that program. The issuer fulfills it through the factory,
+   and the payment operator authorizes the new bond in the adapter.
 2. The issuer calls ERC-6123 `inceptTrade(issuer, buyer, tradeData, position, paymentAmount, initialSettlementData)`.
    Its application prepares `tradeData` as a lowercase hex string encoding
-   `abi.encode(legalDocumentationAddress, agreementHash)`. The address selects
-   a finalized `TextResource` containing the text of the issuance conditions. The issuer
+   `abi.encode(legalDocumentationAddress, agreementHash)`. On first offer the bond
+   checks the buyer's eligibility and pins the offering's current legal resource
+   address and hash. The issuer
    offers the negative aggregate nominal position and positive issue-price payment.
    The buyer reads the legal documentation and verifies the agreement hash against
    the bond economics, documentation content hash, asset token and payment contract. To accept,
@@ -286,7 +292,8 @@ coupon calls retain their own participant and callback authorization rules.
 | [FixedRateBond](FixedRateBond.sol) | Stores validated terms and schedule, commits the economic terms hash, manages the trade, calculates amounts due and exposes document views |
 | [FixedRateBondCouponSettlement](FixedRateBondCouponSettlement.sol) | Requests coupon payments, records callback commitments and settles successful or failed payments |
 | [CouponMath](../../smartProductFramework/products/CouponMath.sol) | Pure ACT/ACT ICMA for a single reference period, ACT/360 and ACT/365 Fixed coupon calculations, reusable across products |
-| `ParticipantRegistry` | Shared participant onboarding and eligibility |
+| `ParticipantRegistry` | Shared participant onboarding, active status and program directory |
+| `TradeableProductProgram` | Publishes the issuer's offerings and legal resources, checks counterparties and handles requests |
 | `BondSettlementModules` | Immutable factory-selected asset and payment configuration |
 | `DemoToken` | Ordinary integer ERC-20 test balances, allocated once at construction |
 | `DemoPayment` | Explicit payer approval, operator-supplied outcome commitments and local cash transfers |
