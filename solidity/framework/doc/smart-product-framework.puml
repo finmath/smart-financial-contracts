@@ -93,6 +93,16 @@ package "Trading" as PkgTrading {
     mediaType : string
     contentHash : bytes32
   }
+
+  class "ProductTermsIndications" as Indications <<contract>> {
+    _payloads : bytes32 → CurvePayload
+    -- CurvePayload --
+    activeSymbols : string[]
+    quotesBySymbol : bytes32 → QuoteStorage
+    -- Indicative bond quotes --
+    activeQuotes(curveId) : QuoteView[]
+    quoteVersion(curveId, symbolId) : uint256
+  }
 }
 
 package "Product Definitions (Smart Financial Contracts)" as PkgDefinitions {
@@ -156,16 +166,6 @@ package "Product Definitions (Smart Financial Contracts)" as PkgDefinitions {
       -- IProductSchemas --
       tradeRequestSchema() : string
       deploymentSchema() : string
-    }
-
-    class "ProductTermsIndications" as Indications <<contract>> {
-      _payloads : bytes32 → CurvePayload
-      -- CurvePayload --
-      activeSymbols : string[]
-      quotesBySymbol : bytes32 → QuoteStorage
-      -- Quote APIs --
-      activeQuotes(curveId) : QuoteView[]
-      quoteVersion(curveId, symbolId) : uint256
     }
   }
 
@@ -240,7 +240,6 @@ ProductBase -[hidden]right- FactoryType
 ' Keep the two product package tabs aligned below the shared contracts.
 BondTop -[hidden]right- FxTop
 BondTop -[hidden]down- Factory
-BondTop -[hidden]down- Indications
 FxTop -[hidden]down- FxFactory
 ProductBase -[hidden]down- BondTop
 FactoryType -[hidden]down- FxTop
