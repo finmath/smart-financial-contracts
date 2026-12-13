@@ -101,6 +101,7 @@ describe("Product form source selection", function () {
             productFactory: f.factory.target, productTermsTemplate: f.termsResource.target
         });
         const currentVersion = (await f.registry.productDefinitionState(f.definitionId)).version;
+        await f.issuerDesk.setOffering(f.definitionId, currentVersion, f.documentation.target);
         await f.issuerDesk.setProductIndication(f.definitionId, currentVersion, curves.target, curveId);
         const revised = await form();
         const newestReference = revised.quoteSelection.options[0].reference;

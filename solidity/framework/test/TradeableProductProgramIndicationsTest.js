@@ -109,7 +109,7 @@ describe("Indications owned by each trading desk", function () {
 
     it("requires a fresh assignment after a revision and allows a suspended participant to withdraw its indication", async function () {
         const { registry, definitionId, definitionVersion, issuerDesk, issuer, participants, indications,
-            factory, termsResource, terms } = await deployFixedRateBondDemo();
+            factory, termsResource, documentation, terms } = await deployFixedRateBondDemo();
         const curveId = await publishQuote(indications, issuer, terms, 350);
         const assign = version => issuerDesk.setProductIndication(definitionId, version, indications.target, curveId);
         await assign(definitionVersion);
@@ -118,6 +118,7 @@ describe("Indications owned by each trading desk", function () {
         expect(await issuerDesk.productIndicationOfDefinition(definitionId)).to.deep.equal(empty);
         const current = (await registry.productDefinitionState(definitionId)).version;
         await expect(assign(definitionVersion)).to.be.revertedWithCustomError(issuerDesk, "WrongDefinitionVersion").withArgs(definitionVersion, current);
+        await issuerDesk.setOffering(definitionId, current, documentation.target);
         await expect(issuerDesk.setProductIndication(definitionId, current, factory.target, curveId))
             .to.be.revertedWithCustomError(issuerDesk, "InvalidProductIndication");
         await assign(current);

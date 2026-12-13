@@ -89,6 +89,8 @@ describe("Product form action availability", function () {
         const lei = "00000000000000000098", bic = "DEMOXXXX";
         await f.participants.registerParticipant({ participant: f.outsider.address, lei, bic });
         await confirmReviewedParticipantData(f.participants, f.outsider, lei, bic);
+        expect((await form({ actingParticipant: f.outsider.address })).action.status).to.equal("blocked");
+        await f.issuerDesk.setOfferingParticipant(f.definitionId, f.definitionVersion, f.outsider.address, true);
         const noDesk = await form({ actingParticipant: f.outsider.address });
         expect(noDesk.action.status).to.equal("available");
         const tx = await f.issuerDesk.connect(f.outsider).createTradeRequest(f.definitionId, f.definitionVersion, "0x");
@@ -103,10 +105,24 @@ describe("Product form action availability", function () {
         expect((await form(options)).recipientDesk).to.equal(f.issuerDesk.target);
         const second = await createProgram(f.ethers, f.participants, f.issuer, f.registry);
         expect((await form(options)).action.status).to.equal("unchecked");
-        expect((await form({ ...options, recipientDesk: second.target })).recipientDesk).to.equal(second.target);
+        const unpublished = await form({ ...options, recipientDesk: second.target });
+        expect(unpublished.recipientDesk).to.equal(second.target);
+        expect(unpublished.action.checks.offering.status).to.equal("blocked");
+        expect(unpublished.currentLegalDocument).to.equal(null);
         await f.participants.connect(f.issuer).setProgramActive(second.target, false);
         await rejects(form({ ...options, recipientDesk: second.target }), /not registered and active/);
         expect((await form(options)).recipientDesk).to.equal(f.issuerDesk.target);
+    });
+
+    it("shows the selected offering's legal resource and current eligibility at the requested block", async function () {
+        const requestId = await openRequest();
+        const original = await form({ actingParticipant: f.buyer.address });
+        expect(original.currentLegalDocument).to.equal(f.documentation.target);
+        await f.issuerDesk.setOfferingParticipant(f.definitionId, f.definitionVersion, f.buyer.address, false);
+        expect((await form({ actingParticipant: f.buyer.address })).action.status).to.equal("blocked");
+        const issuance = await form({ kind: "deployment", requestId });
+        expect(issuance.action.checks.requester).to.include({ status: "blocked", address: f.buyer.address });
+        expect((await form({ actingParticipant: f.buyer.address, blockTag: original.blockTag })).action.status).to.equal("available");
     });
 
     it("reports an unknown request at this desk without offering an issuance for it", async function () {

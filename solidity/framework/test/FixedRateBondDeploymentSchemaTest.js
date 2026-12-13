@@ -150,13 +150,15 @@ describe("Fixed-rate bond deployment schema", function () {
     });
 
     it("issues bonds directly and for a non-binding request with a schema-free factory", async function () {
-        const { ethers, registry, issuerDesk, buyerDesk, payment, token, libraries, definitionId, termsResource,
+        const { ethers, registry, issuerDesk, buyerDesk, payment, token, libraries, definitionId, termsResource, documentation,
             terms, couponPeriods, requestedTerms } = await deployFixedRateBondDemo();
         const factoryType = await ethers.getContractFactory("FixedRateBondFactory", { libraries });
         const factory = await factoryType.deploy(registry.target, payment.target, token.target, ZeroAddress);
         expect(await factory.schemaProvider()).to.equal(ZeroAddress);
         await registry.updateProductDefinition(definitionId, { productFactory: factory.target, productTermsTemplate: termsResource.target });
         const { version } = await registry.getProductDefinition(definitionId);
+        await issuerDesk.setOffering(definitionId, version, documentation.target);
+        await issuerDesk.setOfferingParticipant(definitionId, version, terms.buyer, true);
         for (const kind of ["tradeRequest", "deployment"]) {
             await rejects(loadProductForm({ registry, definitionId, recipientDesk: issuerDesk.target, kind }), /no form schema provider/i);
         }

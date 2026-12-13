@@ -42,7 +42,12 @@ library ProductLib {
     }
 
     /// @notice Reads the content hash of a finalized legal documentation resource.
-    function legalDocumentationHash(address documentation) external view returns (bytes32 digest) {
+    function legalDocumentationHash(address documentation) external view returns (bytes32) {
+        return finalizedLegalDocumentationHash(documentation);
+    }
+
+    // Programs share the validation without having to link a deployment library.
+    function finalizedLegalDocumentationHash(address documentation) internal view returns (bytes32 digest) {
         if (!ERC165Checker.supportsInterface(documentation, type(ITextResource).interfaceId)) {
             revert InvalidLegalDocumentation(documentation);
         }

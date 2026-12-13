@@ -70,9 +70,9 @@ export async function deployFixedRateBondDemo() {
         }
     });
     const libraries = { FixedRateBondCreator: creator.target };
-    async function resource(type, mediaType, text) {
+    async function resource(type, mediaType, text, publisher = operator) {
         const content = toUtf8Bytes(text);
-        return deploy("TextResource", [issuer.address, type, mediaType, content, keccak256(content)]);
+        return deploy("TextResource", [publisher.address, type, mediaType, content, keccak256(content)], { signer: publisher });
     }
     const glossary = await publishParameterGlossary(resource);
     const schemas = await deploy("FixedRateBondSchemas", [glossary.target]);
@@ -119,14 +119,20 @@ export async function deployFixedRateBondDemo() {
     const requestedPayload = abi.encode(requestSchema.abiInputs, [requestedTerms]);
     const payload = abi.encode(deploymentSchema.abiInputs, [{ terms, couponPeriods }]);
     const definitionVersion = (await registry.getProductDefinition(definitionId)).version;
+    const documentationText = `<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <xsl:output method="text"/>
+  <xsl:template match="/">Coupons and principal are payable in the cash asset specified by this bond.</xsl:template>
+</xsl:stylesheet>`;
+    const documentation = await resource(keccak256(toUtf8Bytes("demo:legal-documentation")), "application/xslt+xml", documentationText, issuer);
+    await issuerDesk.setOffering(definitionId, definitionVersion, documentation.target);
+    await issuerDesk.setOfferingParticipant(definitionId, definitionVersion, buyer.address, true);
+    await buyerDesk.setOffering(definitionId, definitionVersion, documentation.target);
     const requested = await eventArgs(await buyerDesk.sendTradeRequest(
         issuerDesk.target, definitionId, definitionVersion, requestedPayload), issuerDesk, "TradeRequested");
     const issued = await eventArgs(await issuerDesk.issueProductForRequests(
         [requested.tradeRequestId], payload), registry, "ProductIssued");
     const bond = await ethers.getContractAt("FixedRateBond", issued.product);
 
-    const documentationText = "Coupons and principal are payable in the cash asset specified by this bond.";
-    const documentation = await resource(keccak256(toUtf8Bytes("demo:legal-documentation")), "text/plain", documentationText);
     function agreementHash(documentationHash, productAddress = bond.target) {
         const payloadHash = keccak256(abi.encode(["address", "address", TERMS_TYPE, PERIOD_TYPE + "[]"],
             [productAddress, issuer.address, terms, couponPeriods]));

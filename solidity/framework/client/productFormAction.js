@@ -20,7 +20,7 @@ function requestCheck(state, definitionId, version) {
 
 /** Availability of the desk/registry action for participant principals at the form's block. */
 export async function resolveProductAction({
-    participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, at
+    participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, desk, currentLegalDocument, at
 }) {
     const newRequest = kind === "tradeRequest";
     const existing = requestId != null;
@@ -37,25 +37,32 @@ export async function resolveProductAction({
     const requester = newRequest ? actor :
         requestState?.productDefinitionId === definitionId.toLowerCase() ? requestState.requester : null;
     if (programSelection) checks.program = programSelection;
+    if (desk) {
+        checks.offering = check(currentLegalDocument != null, currentLegalDocument
+            ? "The program offers this definition revision." : "The program does not offer this definition revision.");
+    }
 
     async function participant(role, address) {
         if (!address) return { status: "unchecked", address: null, reason: `The ${role} participant is unspecified.` };
         const eligible = await participants.isEligibleParticipant(address, definitionId, at);
         if (!eligible) return { address, ...check(false, `The ${role} is not eligible for this definition.`) };
+        if (role === "requester" && currentLegalDocument && !await desk.isEligibleCounterparty(definitionId, definition.version, address, at)) {
+            return { address, ...check(false, "The requester is not eligible for this offering.") };
+        }
         return { address, ...check(true, `The ${role} is eligible for this definition.`) };
     }
 
+    if (newRequest && issuer && requester) {
+        checks.parties = issuer !== requester
+            ? check(true, "The request is addressed to another participant.")
+            : check(false, "A participant cannot send a trade request to itself.");
+    }
     const [providerCheck, requesterCheck] = await Promise.all([
         participant("provider", issuer),
         newRequest || existing ? participant("requester", requester) : null
     ]);
     checks.provider = providerCheck;
     if (requesterCheck) checks.requester = requesterCheck;
-    if (newRequest && issuer && requester) {
-        checks.parties = issuer !== requester
-            ? check(true, "The request is addressed to another participant.")
-            : check(false, "A participant cannot send a trade request to itself.");
-    }
     if (!newRequest && actor && deskParticipant) {
         checks.actingParticipant = actor === deskParticipant
             ? check(true, "The acting participant owns the issuing desk.")
