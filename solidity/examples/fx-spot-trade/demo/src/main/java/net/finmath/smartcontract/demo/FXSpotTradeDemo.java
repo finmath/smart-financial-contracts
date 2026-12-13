@@ -1,5 +1,7 @@
 package net.finmath.smartcontract.demo;
 
+import static net.finmath.smartcontract.demo.LocalEvm.event;
+
 import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -155,7 +157,7 @@ public final class FXSpotTradeDemo {
         return new Result(deployer, partyA, partyB, base, quote, factory, router, trade, tradeId, confirmation);
     }
 
-    private static Path findRoot() {
+    static Path findRoot() {
         String configured = System.getProperty("demo.root");
         if (configured != null) {
             return Path.of(configured);
@@ -168,14 +170,6 @@ public final class FXSpotTradeDemo {
             }
         }
         throw new IllegalArgumentException("Pass the path to solidity/examples/fx-spot-trade as an argument");
-    }
-
-    private static Log event(TransactionReceipt receipt, String contract, String signature) {
-        String topic = Hash.sha3String(signature);
-        return receipt.getLogs().stream()
-                .filter(log -> log.getAddress().equalsIgnoreCase(contract) && !log.getTopics().isEmpty()
-                        && log.getTopics().get(0).equalsIgnoreCase(topic))
-                .findFirst().orElseThrow(() -> new IllegalStateException("Missing event " + signature));
     }
 
     private static BigInteger phase(LocalEvm chain, String trade) throws Exception {

@@ -1,20 +1,20 @@
 package net.finmath.smartcontract.demo;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import okhttp3.OkHttpClient;
 import org.web3j.abi.FunctionEncoder;
 import org.web3j.abi.FunctionReturnDecoder;
 import org.web3j.abi.TypeReference;
 import org.web3j.abi.datatypes.Function;
 import org.web3j.abi.datatypes.Type;
+import org.web3j.crypto.Hash;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 import org.web3j.protocol.core.Response;
 import org.web3j.protocol.core.methods.request.Transaction;
+import org.web3j.protocol.core.methods.response.Log;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
 import org.web3j.protocol.http.HttpService;
 import org.web3j.tx.response.PollingTransactionReceiptProcessor;
-import org.web3j.utils.Numeric;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -25,13 +25,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-/** Builds the contracts and owns a disposable local chain for one demonstration. */
+/** Owns a disposable local chain and submits transactions from its unlocked demo accounts. */
 final class LocalEvm implements AutoCloseable {
     private static final BigInteger CHAIN_ID = BigInteger.valueOf(31337);
     private static final BigInteger GAS_LIMIT = BigInteger.valueOf(15_000_000);
-    private final Path root;
+    private final Path artifacts;
     private final Process anvil;
     private final String rpcUrl;
     private final OkHttpClient httpClient;
@@ -41,8 +42,8 @@ final class LocalEvm implements AutoCloseable {
     private List<String> accounts = List.of();
     private boolean closed;
 
-    private LocalEvm(Path root, Process anvil, int port) {
-        this.root = root;
+    private LocalEvm(Path artifacts, Process anvil, int port) {
+        this.artifacts = artifacts;
         this.anvil = anvil;
         rpcUrl = "http://127.0.0.1:" + port;
         httpClient = new OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
@@ -72,7 +73,20 @@ final class LocalEvm implements AutoCloseable {
         } finally {
             stopProcess(build);
         }
+        return startAnvil(root, root.resolve("out"), logs);
+    }
 
+    static LocalEvm startFramework(Path frameworkRoot) throws Exception {
+        Path root = frameworkRoot.toAbsolutePath().normalize();
+        Path artifacts = root.resolve("artifacts/contracts");
+        if (!Files.isDirectory(artifacts)) {
+            throw new IOException("Missing Hardhat artifacts. Run npm ci and npm run build in " + root);
+        }
+        Path logs = Files.createDirectories(root.resolve("target/fx-spot-demo"));
+        return startAnvil(root, artifacts, logs);
+    }
+
+    private static LocalEvm startAnvil(Path root, Path artifacts, Path logs) throws Exception {
         int port;
         try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             port = socket.getLocalPort();
@@ -83,7 +97,7 @@ final class LocalEvm implements AutoCloseable {
                 .directory(root.toFile()).redirectErrorStream(true).redirectOutput(anvilLog.toFile()).start();
         LocalEvm evm = null;
         try {
-            evm = new LocalEvm(root, anvil, port);
+            evm = new LocalEvm(artifacts, anvil, port);
             evm.awaitStartup(anvilLog);
             return evm;
         } catch (Exception | Error failure) {
@@ -123,14 +137,17 @@ final class LocalEvm implements AutoCloseable {
         return rpcUrl;
     }
 
+    BigInteger chainId() {
+        return CHAIN_ID;
+    }
+
     String deploy(String sender, String contract, List<Type> constructorArgs) throws Exception {
-        Path artifact = root.resolve("out/" + contract + ".sol/" + contract + ".json");
-        String bytecode = new ObjectMapper().readTree(artifact.toFile())
-                .path("bytecode").path("object").asText();
-        if (!bytecode.matches("(?:0x)?[0-9a-fA-F]+")) {
-            throw new IOException("Missing or unlinked deployment bytecode in " + artifact);
-        }
-        String data = Numeric.prependHexPrefix(Numeric.cleanHexPrefix(bytecode))
+        return deploy(sender, contract, constructorArgs, Map.of());
+    }
+
+    String deploy(String sender, String contract, List<Type> constructorArgs, Map<String, String> libraries)
+            throws Exception {
+        String data = ContractArtifacts.deploymentBytecode(artifacts, contract, libraries)
                 + FunctionEncoder.encodeConstructor(constructorArgs);
         String address = transact(sender, null, data).getContractAddress();
         if (address == null || !address.matches("0x[0-9a-fA-F]{40}")) {
@@ -141,6 +158,18 @@ final class LocalEvm implements AutoCloseable {
 
     TransactionReceipt send(String sender, String contract, String method, List<Type> args) throws Exception {
         return transact(sender, contract, FunctionEncoder.encode(new Function(method, args, List.of())));
+    }
+
+    static Log event(TransactionReceipt receipt, String contract, String signature) {
+        String topic = Hash.sha3String(signature);
+        List<Log> logs = receipt.getLogs().stream()
+                .filter(log -> log.getAddress().equalsIgnoreCase(contract) && !log.getTopics().isEmpty()
+                        && log.getTopics().get(0).equalsIgnoreCase(topic))
+                .toList();
+        if (logs.size() != 1) {
+            throw new IllegalStateException("Expected one " + signature + " from " + contract + ", got " + logs.size());
+        }
+        return logs.get(0);
     }
 
     private TransactionReceipt transact(String sender, String contract, String data) throws Exception {
