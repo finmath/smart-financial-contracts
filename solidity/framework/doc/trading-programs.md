@@ -4,7 +4,7 @@
 
 [Framework UML diagram](smart-product-framework.png) · [PlantUML source](smart-product-framework.puml)
 
-- `ProductTermsIndications` bleibt ein Info-Service für unverbindliche Konditionen. Ein Klick auf eine Indikation kann das Anfrageformular in der GUI vorbelegen.
+- `ProductTermsIndications` continues to provide non-binding terms. Clicking an indication in the UI can prefill the trade request form.
 - **RENAME** `CurveIndications` → `ProductTermsIndications`.
 - **RENAME** `Client` → `Participant`. A participant can offer products or request a trade. In FX, either party can initiate.
 - A `Program` groups a participant’s offerings. Each `ProductOffering` refers to one product definition revision.

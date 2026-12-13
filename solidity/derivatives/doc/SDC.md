@@ -159,7 +159,7 @@ Implementation
 - 
 # SDCDefaultable
 
-Wie SDCPledge nur ohne Pledge
+`SDCDefaultable` works like `SDCPledge` without requiring a pledge.
 
 
 # SDCBond
