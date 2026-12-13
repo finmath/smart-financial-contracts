@@ -1,0 +1,9 @@
+{
+  "name": "@finmath.net/fx-spot-trade",
+  "version": "1.0.0",
+  "private": true,
+  "files": ["contracts"],
+  "dependencies": {
+    "@finmath.net/sdc": "file:../../ercs/erc-6123"
+  }
+}

@@ -176,6 +176,7 @@ contract FxSpotTrade is ISDCTrade, IXMLRepresentableState, TradeAuthorizable, Tr
         if (counterparty_ != _other(inceptor_)) revert InvalidParty();
         _requireTradeAuthorization(inceptor_);
         _checkLegs(position_, paymentAmount_);
+        _beforeInception(tradeData_);
 
         id = _newTradeId();
         Trade storage trade = trades[id];
@@ -197,6 +198,9 @@ contract FxSpotTrade is ISDCTrade, IXMLRepresentableState, TradeAuthorizable, Tr
             initialSettlementData_
         );
     }
+
+    /// @dev Framework products can validate their offering before a new FX trade opens.
+    function _beforeInception(string calldata tradeData_) internal virtual {}
 
     /**
      * @notice Confirms the immutable inception and atomically settles both token legs.
@@ -330,7 +334,7 @@ contract FxSpotTrade is ISDCTrade, IXMLRepresentableState, TradeAuthorizable, Tr
      * @dev Historical records remain accessible through getTrade(id).
      * @return XML template with bindings to the semantically relevant state.
      */
-    function stateXmlTemplate() external pure override returns (string memory) {
+    function stateXmlTemplate() public view virtual override returns (string memory) {
         return FxSpotTradeXml.template();
     }
 
