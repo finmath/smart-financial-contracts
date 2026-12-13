@@ -14,8 +14,12 @@
 - FX Spot Trade contracts, factory, Foundry tests and ERC-8100 lifecycle
   walkthrough in `solidity/examples/fx-spot-trade/`. The existing example in
   `representable-contract-state` remains available.
+- Participant programs can issue bilateral FX spot products directly or against requests
+  from the named counterparty. Either participant can initiate an exchange.
 
 === Changed
+- Framework products specify their XML terms profile through `AbstractProduct._termsProfile()`.
+  Custom subclasses must implement this hook when rebuilt. The bond keeps its ICMA profile.
 - Each provider's trading contract can assign its own indication to a shared product
   definition revision. Buyers discover quotes at the provider's trading address.
 - Factories can point to an optional form contract through `schemaProvider()`.

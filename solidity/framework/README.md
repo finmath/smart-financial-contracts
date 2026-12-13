@@ -9,18 +9,20 @@ separate Foundry projects.
 The maintained [fixed-rate bond example](contracts/examples/fixedRateBond/README.md)
 runs with the core Hardhat tests and uses an existing ERC-20 asset and a local
 payment adapter for delivery, coupon payments and redemption between participant wallets.
+The [framework FX example](contracts/examples/fxSpotTrade/README.md) issues reusable
+bilateral instances and settles both token legs through the factory's PvP router.
 
 ## Components and interfaces
 
-[![Smart Product Framework showing participants, trading programs, product definitions and the fixed-rate bond](doc/smart-product-framework-attributes-target.png)](doc/smart-product-framework-attributes-target.png)
+[![Participants, trading programs and product definitions for fixed-rate bonds and FX spot trades](doc/smart-product-framework-attributes-target.png)](doc/smart-product-framework-attributes-target.png)
 
 An active participant can run several programs or request trades directly.
 Each program publishes its offerings and stores its incoming requests. Several
 requests for the same definition revision can be fulfilled by one issued product.
 
 Each definition revision pairs a factory with a finalized ERC-8100 XML template.
-The bond pins that template at deployment and the offering's legal document at
-its first successful offer. [PlantUML source](doc/smart-product-framework-attributes-target.puml) · [Design notes and earlier diagrams](doc/trading-programs.md)
+Bonds and FX instances pin that template at deployment and the offering's legal
+document at their first successful inception. [PlantUML source](doc/smart-product-framework-attributes-target.puml) · [Design notes and earlier diagrams](doc/trading-programs.md)
 
 ## Build and test
 
@@ -68,6 +70,7 @@ Their existing source copies in `representable-contract-state` remain available.
 | `contracts/erc8100/` | Representable-state interfaces and text resources |
 | `contracts/dvp/` | Settlement and decryption helpers |
 | [`contracts/examples/fixedRateBond/`](contracts/examples/fixedRateBond/README.md) | Fixed-rate bond issuance rules, factory, bond and coupon settlement with local demo adapters |
+| [`contracts/examples/fxSpotTrade/`](contracts/examples/fxSpotTrade/README.md) | FX issuance, per-offering admission and bilateral ERC-20 settlement |
 | `contracts/mocks/`, `test/` | Core framework, representation and settlement regression tests |
 | [`../examples/erc8100-products/`](../examples/erc8100-products/README.md) | Original bond and interest-rate-swap framework demos, with their own dependencies and tests |
 | [`../examples/fx-spot-trade/`](../examples/fx-spot-trade/README.md) | FX Spot Trade contracts, tests and renderer walkthrough |
@@ -179,7 +182,7 @@ recorded hash from `legalDocumentationHash()` and its URI from
 `legalDocumentationURI()`. To verify the text, read the resource's `content()`,
 compute Keccak-256 over those exact bytes and compare it with the recorded hash.
 
-The issuer's application prepares the agreement hash as
+For fixed-rate bonds, the issuer's application prepares the agreement hash as
 `keccak256(abi.encode(economicTermsHash, legalDocumentationHash, assetToken, paymentContract))`,
 using the finalized resource's content hash for `legalDocumentationHash`. It
 encodes the resource address and agreement hash together as `tradeData`. In ethers, use

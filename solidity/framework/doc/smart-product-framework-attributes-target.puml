@@ -119,6 +119,19 @@ package "Product Definitions (Smart Financial Contracts)" as PkgDefinitions {
     contentHash : bytes32
   }
 
+  interface "IProductFactory" as FactoryType <<interface>> {
+    productTermsTemplateResourceType() : bytes32
+    deployProduct(params) : address
+  }
+
+  abstract class "AbstractProduct" as ProductBase <<abstract contract>> {
+    issuingProgram : address {readOnly}
+    productDefinitionVersion : uint256 {readOnly}
+    productTermsTemplate : address {readOnly}
+    legalDocumentation : address
+    legalDocumentationHash : bytes32
+  }
+
   package "FixedRateBond" as PkgBond #EFF4F8 {
     class "FixedRateBondFactory" as Factory <<contract>> {
       {field} acceptedIndicationCategory : bytes32 = keccak256("CURVE")
@@ -134,10 +147,6 @@ package "Product Definitions (Smart Financial Contracts)" as PkgDefinitions {
       interestRate : uint256
       maturityDate : uint64
       tradeStatus : TradeStatus
-      issuingProgram : address {readOnly}
-      productTermsTemplate : address {readOnly}
-      legalDocumentation : address
-      legalDocumentationHash : bytes32
     }
 
     class "FixedRateBondSchemas" as Schemas <<contract>> {
@@ -157,35 +166,62 @@ package "Product Definitions (Smart Financial Contracts)" as PkgDefinitions {
       quoteVersion(curveId, symbolId) : uint256
     }
   }
+
+  package "FX Spot Trade" as PkgFX #EFF4F8 {
+    class "FxSpotTradeProductFactory" as FxFactory <<contract>> {
+      settlementRouter : address {readOnly}
+    }
+
+    class "FxSpotTradeProduct" as FxProduct <<contract>> {
+      {field} partyA : address (provider)
+      {field} partyB : address (counterparty)
+      baseToken : address
+      quoteToken : address
+      tradeId() : string
+      phase() : Phase
+    }
+
+    class "ERC20PvPSettlementRouter" as Router <<contract>> {
+      factory : address {readOnly}
+      registeredTrade : address → bool
+    }
+  }
 }
 
 Directory "0..*" -[#0F766E,bold]-> "0..*" Participant : registers
 Directory "1" -[#79499B,bold]-> "0..*" Program : deploys and lists
 Participant "1" -[#79499B,bold]-> "0..*" Program : controls programs
 Program::isOperator "0..*" -[#0F766E,bold]right-> "0..*" Operator : authorizes
-Program "1" --> "0..*" Request : stores as recipient
-Participant "1" -[#79499B,bold]-> "0..*" Request : may request directly
+Program "1" --> "0..*" Request : <back:#F6F9FC>receives</back>
+Participant "1" -[#79499B,bold]-> "0..*" Request : <back:#F6F9FC>requests directly</back>
 Program "0..*" -[#0F766E,bold]left-> "0..*" Program : sends requests\nto peers
 
-Program "1" -[#79499B,bold]-> "0..*" Offering : publishes
+Program "1" -[#79499B,bold]-> "0..*" Offering : <back:#F6F9FC>publishes</back>
 Offering "0..*" -[#79499B,bold]-> "0..*" Participant : whitelists
 Request "0..*" -[#79499B,bold]right-> "1" Offering : requests terms
-Offering "0..*" -[#79499B,bold]-> "1" Definition : selects revision
+Offering "0..*" -[#79499B,bold]-> "1" Definition : <back:#F6F9FC>selects revision</back>
 Offering "0..*" -[#79499B,bold]-> "0..1" Indications : selects indication ID
 Offering "0..*" -[#79499B,bold]-> "1" LegalDocument : current legal\ndocument
 
 Program "0..*" -left-> "1" Registry : requests issuance
 Registry "0..*" -right-> "1" Directory : verifies program\nand provider
 Registry "1" --> "0..*" Definition : returns current\nrevision
-Definition "0..*" --> "1" Factory : selects factory
+Definition "0..*" --> "1" FactoryType : selects one factory
 Definition "0..*" --> "1" TermsTemplate : terms template
+FactoryType <|.. Factory
+FactoryType <|.. FxFactory
 Factory "0..*" --> "0..1" Schemas : schema provider
 Factory "1" --> "0..*" Product : deploys
-Product "0..*" -[#79499B,bold]up-> "1" Program : issuingProgram
-Product "0..*" -up-> "1" Definition : pins revision
-Product "0..*" -up-> "1" TermsTemplate : pins at deployment
-Request "0..*" --> "0..1" Product : product (fulfilled by)
-Product "0..*" -right-> "0..1" LegalDocument : pins at first\nsuccessful offer
+FxFactory "1" --> "0..*" FxProduct : deploys
+FxFactory "1" --> "1" Router : deploys and\nregisters trades
+FxProduct "0..*" --> "1" Router : settles via
+ProductBase <|-- Product
+ProductBase <|-- FxProduct
+ProductBase::issuingProgram -[#79499B,bold]up-> "1" Program : issuingProgram
+ProductBase "0..*" -up-> "1" Definition : pins revision
+ProductBase "0..*" -up-> "1" TermsTemplate : pins at deployment
+Request "0..*" --> "0..1" ProductBase : fulfilled by
+ProductBase::legalDocumentation -right-> "0..1" LegalDocument : pins on first offer\nor FX inception
 
 ' Invisible anchors keep the three package tabs on the same row.
 ParticipantsTop -[hidden]right- TradingTop
@@ -195,6 +231,7 @@ TradingTop -[hidden]down- Program
 DefinitionsTop -[hidden]down- Registry
 Directory -[hidden]right- Program
 Program -[hidden]right- Registry
+ProductBase -[hidden]right- FactoryType
 
 legend bottom
   <color:#79499B><b>Purple links</b></color> show relationships introduced since PR #155.

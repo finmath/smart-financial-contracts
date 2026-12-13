@@ -100,12 +100,10 @@ templates. Token quantities are recorded as exact integer strings in smallest
 token units. The XML files are templates; rendered XML and browser views remain
 part of the renderer tour below.
 
-The runner drives the existing FX contracts directly through local EVM RPC and
-records deployment and workflow evidence. The FX example has no
-participant REST backends, Pontes adapters or product-definition registry
-integration; the proposed framework integration is described at the end of this
-guide. The runner uses only its own disposable local chain and requires no wallet
-configuration or external service.
+The runner drives the standalone FX contracts directly through its disposable
+local chain. It records deployment and workflow evidence and requires no wallet
+configuration or external service. The [framework integration](#smart-product-framework-integration)
+uses a participant program to issue the bilateral instance.
 
 ## FX Spot Trade lifecycle tour with Foundry and ERC-8100
 
@@ -947,56 +945,19 @@ directions, lifecycle snapshots, text escaping and the embedded stylesheet diges
 - Current renderer “Try It” example: `https://representable-contract-state-b50ce5.gitlab.io/try-it/index.html`
 - ERC-6123: `https://eips.ethereum.org/EIPS/eip-6123`
 
-## Proposed Smart Product Framework integration
+## Smart Product Framework integration
 
-The standalone trade instance already has a separate reusable factory. A lightweight framework
-integration can keep `FxSpotTrade` and its settlement router unchanged and add an
-alternative `FxSpotTradeProductFactory` in the framework package. This is a design
-proposal; the factory described here is not yet implemented.
+The framework offers the same bilateral FX lifecycle through
+`FxSpotTradeProductFactory`. The catalog administrator publishes the factory and
+its FX XML terms resource. An offering participant selects a separate legal
+resource and whitelists the counterparty. Its program issues the reusable
+instance directly or fulfils a request made by the counterparty. The framework
+factory registers that instance with its own settlement router.
 
-The proposed factory would extend `AbstractProductFactory` and:
-
-- Receive the authorized `ProductDefinitionRegistry` in its constructor and deploy
-  one `ERC20PvPSettlementRouter` with itself as the immutable factory.
-- Describe an ABI-encoded payload `(baseToken, quoteToken, partyA, partyB)` and expose
-  the required terms/documentation resource-type identifiers. Initially,
-  `isAcceptedIndicationCategory` can return `false`.
-- Implement `_deployProduct` by decoding that payload, deploying the existing
-  `FxSpotTrade`, and calling its own router's `registerTrade` in the same transaction.
-  The base factory records deployment provenance and emits `ProductDeployed`.
-
-Use one factory deployment for the selected route. The framework factory is an
-alternative to the standalone factory, not an additional forwarding layer. Calling
-`createTrade` on the standalone factory from an adapter would fail its participant
-check; an adapter also cannot register trade instances with a router owned by another factory.
-
-The registry owner first publishes an FX definition referencing this factory and
-finalized terms/documentation resources. It can then call
-`issueProductWithoutRequests({productDefinitionId, productPayload})`. The registry
-assembles the common definition context, invokes `deployProduct`, verifies the
-factory's provenance record, and records/emits the issued product. Trade requests
-and indications can be introduced later without putting them in this initial path.
-
-Issuance leaves the reusable trade instance in `Created`. The actual participants and their
-authorized operators establish each trade's economic terms through the ERC-6123
-inception and confirmation calls, directly on that instance. Later trades require
-neither another deployment nor another registry issuance. The payload identifies
-the participants independently of
-`common.productProvider`, which the current registry sets to its owner. Issuance
-neither establishes party consent nor moves tokens. The no-request path does not
-perform automatic client-eligibility checks; any required policy would need an
-explicit factory check or the appropriate request workflow.
-
-The current registry verifies deployed code and factory provenance; it does not
-require `IProduct` metadata getters on the returned trade instance. This makes factory-only
-integration sufficient for issuance and registry discovery. Generic consumers that
-expect `productFactory`, `productDefinitionId`, or the other `IProduct` getters would
-need a small metadata extension later. The existing FX ERC-8100 view remains usable.
-
-The factory deploys and registers reusable bilateral trade instances; each instance
-manages its own sequence of trade records. A new token pair or participant pair
-requires a new instance, while new rates and amounts do not.
-The diagram below marks the proposed framework path separately from implemented calls.
+Either party can initiate the next trade while the definition revision is
+current and active and the counterparty remains eligible. The first successful
+inception pins the reviewed legal resource address and hash for the instance.
+[Framework deployment, payload and agreement](../../framework/contracts/examples/fxSpotTrade/README.md)
 
 ## Sequence Diagram
 
