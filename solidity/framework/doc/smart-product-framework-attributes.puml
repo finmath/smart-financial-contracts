@@ -1,0 +1,141 @@
+@startuml
+title Smart Product Framework — Key Attributes
+hide empty members
+hide circle
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam backgroundColor #FDFEFE
+skinparam ArrowColor #475569
+skinparam nodesep 65
+skinparam ranksep 50
+skinparam packageStyle folder
+skinparam package {
+  BackgroundColor #F6F9FC
+  BorderColor #8295A8
+  FontColor #30465A
+  FontSize 18
+}
+skinparam class {
+  FontStyle bold
+  BackgroundColor #EAF3FA
+  BorderColor #486780
+  BackgroundColor<<record>> #FFF9ED
+  BorderColor<<record>> #917750
+  BackgroundColor<<address>> #FFF9ED
+  BorderColor<<address>> #917750
+}
+
+package "Clients" as PkgClients {
+  class "ClientRegistry" as Clients <<contract>> {
+    _clients : address → Client
+    _pendingClientData : address → ClientDataProposal
+  }
+
+  class Client <<address>> {
+    client : address
+    -- ClientRegistry record --
+    status : ClientStatus
+    lei : string
+    bic : string
+  }
+}
+
+package "Trading" as PkgTrading {
+  class "TradingContractFactory" as Directory <<contract>> {
+    tradingContractOf : address → address
+    clientOf : address → address
+  }
+
+  class "TradingContract" as Desk <<contract>> {
+    client : address
+    isOperator : address → bool
+    _requests : bytes32 → TradeRequest
+  }
+
+  class Operator <<address>> {
+    operator : address
+  }
+
+  class "TradeRequest" as Request <<record>> {
+    requester : address
+    productDefinitionId : bytes32
+    productDefinitionVersion : uint256
+    productPayload : bytes
+    status : TradeRequestStatus
+    product : address
+  }
+}
+
+package "Product Definitions" as PkgDefinitions {
+  class "ProductDefinitionRegistry" as Registry <<contract>> {
+    clientRegistryAddress : address
+    tradingContractFactory : address
+    _productDefinitionsById : bytes32 → ProductDefinitionStorage
+  }
+
+  class "Product definition" as Definition <<record>> {
+    name : string
+    version : uint256
+    status : ProductDefinitionStatus
+    -- productDefinition --
+    productFactory : address
+    productTermsTemplate : address
+  }
+
+  class "TextResource" as Resource <<contract>> {
+    resourceType : bytes32
+    mediaType : string
+    contentHash : bytes32
+  }
+
+  package "FixedRateBond" as PkgBond #EFF4F8 {
+    class "FixedRateBondFactory" as Factory <<contract>> {
+      acceptedIndicationCategory : bytes32
+      assetToken : address
+      paymentContract : address
+    }
+
+    class "FixedRateBond" as Product <<contract>> {
+      issuer : address
+      buyer : address
+      initialAggregateAmount : uint256
+      interestRate : uint256
+      maturityDate : uint64
+      tradeStatus : TradeStatus
+    }
+
+    class "CurveIndications" as Indications <<contract>> {
+      _payloads : bytes32 → CurvePayload
+      -- CurvePayload --
+      activeSymbols : string[]
+      quotesBySymbol : bytes32 → QuoteStorage
+    }
+  }
+}
+
+Registry "0..*" -left-> "1" Clients : checks\neligibility
+Registry "1" -right-> "1" Directory : creates
+Clients "0..*" -[#0F766E,bold]-> "0..*" Client : registers
+Directory "1" --> "0..*" Desk : creates
+Client "1" -right-> "0..1" Desk : owns\n(per directory)
+Desk "0..*" -[#0F766E,bold]-> "0..*" Operator : authorizes
+Desk "1" --> "0..*" Request : stores as recipient
+Client "1" --> "0..*" Request : sends
+Desk "0..*" -[#0F766E,bold]-> "0..*" Desk : sends requests\nto peers
+
+Registry "1" --> "0..*" Definition : stores
+Client "0..*" -[#0F766E,bold]-> "0..*" Definition : eligible for
+Request "0..*" -left-> "1" Definition : names revision
+Definition "0..*" --> "1" Factory : selects factory
+Definition "0..*" --> "1" Resource : terms template
+Definition "0..*" -left-> "0..1" Indications : indication ID
+Factory "1" --> "0..*" Product : deploys
+Product "0..*" -up-> "1" Definition : pins revision
+Request "0..*" --> "0..1" Product : fulfilled by
+Product "0..*" -right-> "0..1" Resource : legal\ndocument
+
+legend bottom
+  key → value denotes a Solidity mapping. Bold teal links are many-to-many.
+  1 = exactly one   |   0..1 = optional   |   0..* = any number
+endlegend
+@enduml

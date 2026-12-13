@@ -1,0 +1,74 @@
+@startuml
+title Smart Product Framework
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam componentStyle uml2
+skinparam backgroundColor #FDFEFE
+skinparam ArrowColor #475569
+skinparam nodesep 65
+skinparam ranksep 50
+skinparam component {
+  BackgroundColor #EAF3FA
+  BorderColor #486780
+}
+skinparam rectangle {
+  BackgroundColor #FFF9ED
+  BorderColor #917750
+}
+skinparam packageStyle folder
+skinparam package {
+  BackgroundColor #F6F9FC
+  BorderColor #8295A8
+  FontColor #30465A
+}
+
+package "Clients" as ClientPackage {
+  component "<b>ClientRegistry</b>\n----\nIClientRegistry" as Clients
+  rectangle "Client\n<size:12>address</size>" as Client
+}
+
+package "Trading" as TradingPackage {
+  component "<b>TradingContractFactory</b>\n----\nITradingContractDirectory" as Directory
+  component "<b>TradingContract</b>" as Desk
+  rectangle "Operator\n<size:12>address</size>" as Operator
+  rectangle "TradeRequest\n<size:12>recipient's storage</size>" as Request
+}
+
+package "Product Definitions" as DefinitionsPackage {
+  component "<b>ProductDefinitionRegistry</b>\n----\nIProductDefinitionRegistry\nIXMLRepresentableStatePart\nIRepresentableStateVersioned" as Registry
+  rectangle "Product definition\n<size:12>registry record keyed by ID</size>" as Definition
+  component "<b>TextResource</b>\n----\nITextResource\nIERC165" as Resource
+
+  package "FixedRateBond" as BondPackage #EFF4F8 {
+    component "<b>FixedRateBondFactory</b>\n----\nIProductFactory\nIERC165" as Factory
+    component "<b>FixedRateBond</b>\n----\nIProduct\nIXMLRepresentableState\nIRepresentableStateVersioned\nISDCTrade\nILockingContractWithKeyGeneration\nILockingContract\nIDecryptionContractInceptionCallback" as Product
+    component "<b>CurveIndications</b>\n----\nIProductIndication\nIXMLRepresentableStatePart\nIRepresentableStateVersioned\nIERC165" as Indications
+  }
+}
+
+Registry "0..*" -left-> "1" Clients : checks\neligibility
+Registry "1" -right-> "1" Directory : creates
+Clients "0..*" -[#0F766E,bold]-> "0..*" Client : registers
+Directory "1" --> "0..*" Desk : creates
+Client "1" -right-> "0..1" Desk : owns\n(per directory)
+Desk "0..*" -[#0F766E,bold]-> "0..*" Operator : authorizes
+Desk "1" --> "0..*" Request : stores as recipient
+Client "1" --> "0..*" Request : sends
+Desk "0..*" -[#0F766E,bold]-> "0..*" Desk : sends requests\nto peers
+
+Registry "1" --> "0..*" Definition : stores
+Client "0..*" -[#0F766E,bold]-> "0..*" Definition : eligible for
+Request "0..*" -left-> "1" Definition : names revision
+Definition "0..*" --> "1" Factory : selects factory
+Definition "0..*" --> "1" Resource : terms template
+Definition "0..*" -left-> "0..1" Indications : indication ID
+Factory "1" --> "0..*" Product : deploys
+Product "0..*" -up-> "1" Definition : pins revision
+Request "0..*" --> "0..1" Product : fulfilled by
+Product "0..*" -right-> "0..1" Resource : legal\ndocument
+
+legend bottom
+  Interfaces appear below each contract name. Bold teal links are many-to-many.
+  1 = exactly one   |   0..1 = optional   |   0..* = any number
+endlegend
+@enduml

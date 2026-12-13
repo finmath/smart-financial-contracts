@@ -1,0 +1,164 @@
+@startuml
+title Smart Product Framework — Key Attributes\n<size:14>PR #155 · automatic-product-payload-encoding · 472e6e96a</size>
+hide empty members
+hide circle
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam backgroundColor #FDFEFE
+skinparam ArrowColor #475569
+skinparam nodesep 65
+skinparam ranksep 70
+skinparam packageStyle folder
+skinparam package {
+  BackgroundColor #F6F9FC
+  BorderColor #8295A8
+  FontColor #30465A
+  FontSize 18
+}
+skinparam class {
+  FontStyle bold
+  BackgroundColor #EAF3FA
+  BorderColor #486780
+  BackgroundColor<<record>> #FFF9ED
+  BorderColor<<record>> #917750
+  BackgroundColor<<address>> #FFF9ED
+  BorderColor<<address>> #917750
+}
+
+package "Clients" as PkgClients {
+  class "ClientRegistry" as Clients <<contract>> {
+    _clients : address → Client
+    _pendingClientData : address → ClientDataProposal
+  }
+
+  class Client <<address>> {
+    client : address
+    -- ClientRegistry record --
+    status : ClientStatus
+    lei : string
+    bic : string
+  }
+}
+
+package "Trading" as PkgTrading {
+  class "TradingContractFactory" as Directory <<contract>> {
+    tradingContractOf : address → address
+    clientOf : address → address
+  }
+
+  class "TradingContract" as Desk <<contract>> {
+    client : address
+    isOperator : address → bool
+    _requests : bytes32 → TradeRequest
+    _indications : bytes32 → ProductIndicationAssignment
+  }
+
+  class Operator <<address>> {
+    operator : address
+  }
+
+  class "TradeRequest" as Request <<record>> {
+    requester : address
+    productDefinitionId : bytes32
+    productDefinitionVersion : uint256
+    productPayload : bytes
+    status : TradeRequestStatus
+    product : address
+  }
+
+  class "ProductIndicationAssignment" as Assignment <<record>> {
+    definitionVersion : uint256
+    productIndication : address
+    indicationId : bytes32
+  }
+}
+
+package "Product Definitions" as PkgDefinitions {
+  class "ProductDefinitionRegistry" as Registry <<contract>> {
+    clientRegistryAddress : address
+    tradingContractFactory : address
+    _productDefinitionsById : bytes32 → ProductDefinitionStorage
+  }
+
+  class "Product definition" as Definition <<record>> {
+    name : string
+    version : uint256
+    status : ProductDefinitionStatus
+    -- productDefinition --
+    productFactory : address
+    productTermsTemplate : address
+  }
+
+  class "TextResource" as Resource <<contract>> {
+    resourceType : bytes32
+    mediaType : string
+    contentHash : bytes32
+  }
+
+  package "FixedRateBond" as PkgBond #EFF4F8 {
+    class "FixedRateBondFactory" as Factory <<contract>> {
+      {field} acceptedIndicationCategory : bytes32 = keccak256("CURVE")
+      schemaProvider : address
+      assetToken : address
+      paymentContract : address
+    }
+
+    class "FixedRateBond" as Product <<contract>> {
+      issuer : address
+      buyer : address
+      initialAggregateAmount : uint256
+      interestRate : uint256
+      maturityDate : uint64
+      tradeStatus : TradeStatus
+    }
+
+    class "FixedRateBondSchemas" as Schemas <<contract>> {
+      _parameterGlossary : address
+      -- IProductSchemas --
+      tradeRequestSchema() : string
+      deploymentSchema() : string
+    }
+
+    class "CurveIndications" as Indications <<contract>> {
+      _payloads : bytes32 → CurvePayload
+      -- CurvePayload --
+      activeSymbols : string[]
+      quotesBySymbol : bytes32 → QuoteStorage
+      -- Quote APIs --
+      activeQuotes(curveId) : QuoteView[]
+      quoteVersion(curveId, symbolId) : uint256
+    }
+  }
+}
+
+Registry "0..*" -left-> "1" Clients : checks\neligibility
+Registry "1" -right-> "1" Directory : creates
+Clients "0..*" -[#0F766E,bold]-> "0..*" Client : registers
+Directory "1" --> "0..*" Desk : creates
+Client "1" -right-> "0..1" Desk : owns\n(per directory)
+Desk "0..*" -[#0F766E,bold]-> "0..*" Operator : authorizes
+Desk "1" --> "0..*" Request : stores as recipient
+Client "1" --> "0..*" Request : sends
+Desk "0..*" -[#0F766E,bold]-> "0..*" Desk : sends requests\nto peers
+
+Registry "1" --> "0..*" Definition : stores
+Client "0..*" -[#0F766E,bold]-> "0..*" Definition : eligible for
+Request "0..*" -left-> "1" Definition : names revision
+Definition "0..*" --> "1" Factory : selects factory
+Definition "0..*" --> "1" Resource : terms template
+Desk "1" -[#79499B,bold]-> "0..*" Assignment : selects one per\ndefinition ID
+Assignment "0..*" -[#79499B,bold]-> "1" Definition : pins revision
+Assignment "0..*" -[#79499B,bold]right-> "1" Indications : selects indication ID
+Factory "0..*" -[#79499B,bold]-> "0..1" Schemas : schema provider
+Schemas "0..*" -[#79499B,bold]-> "1" Resource : parameter glossary
+Factory "1" --> "0..*" Product : deploys
+Product "0..*" -up-> "1" Definition : pins revision
+Request "0..*" --> "0..1" Product : fulfilled by
+Product "0..*" -right-> "0..1" Resource : legal\ndocument
+
+legend bottom
+  <color:#79499B><b>Purple links</b></color> show relationships introduced in PR #155. <color:#0F766E><b>Teal links</b></color> are many-to-many.
+  key → value denotes a Solidity mapping.
+  1 = exactly one   |   0..1 = optional   |   0..* = any number
+endlegend
+@enduml
