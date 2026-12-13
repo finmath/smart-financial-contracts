@@ -11,6 +11,8 @@ runs with the core Hardhat tests and uses an existing ERC-20 asset and a local
 payment adapter for delivery, coupon payments and redemption between participant wallets.
 The [framework FX example](contracts/examples/fxSpotTrade/README.md) issues reusable
 bilateral instances and settles both token legs through the factory's PvP router.
+Its [Java walkthrough](contracts/examples/fxSpotTrade/README.md#run-the-java-walkthrough)
+deploys the framework, funds two wallets and settles a requested FX trade on a local chain.
 
 ## Components and interfaces
 

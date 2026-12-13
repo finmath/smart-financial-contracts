@@ -1,6 +1,10 @@
 # FX Spot Trade demo
 
-## Java demo
+## Java demos
+
+To deploy the shared registries, publish a dealer offering and settle a requested trade, run the [framework Java walkthrough](../../framework/contracts/examples/fxSpotTrade/README.md#run-the-java-walkthrough).
+
+### Standalone settlement demo
 
 [`FXSpotTradeDemo`](demo/src/main/java/net/finmath/smartcontract/demo/FXSpotTradeDemo.java)
 runs the settlement sequence on a fresh local blockchain. It requires Java 17+,

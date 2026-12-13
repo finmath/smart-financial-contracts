@@ -16,6 +16,8 @@
   `representable-contract-state` remains available.
 - Participant programs can issue bilateral FX spot products directly or against requests
   from the named counterparty. Either participant can initiate an exchange.
+- The Java FX walkthrough deploys the framework and a dealer offering, funds two
+  wallets and settles a requested exchange. Run it with the `framework-fx` Maven profile.
 
 === Changed
 - Framework products specify their XML terms profile through `AbstractProduct._termsProfile()`.

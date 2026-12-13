@@ -2,6 +2,33 @@
 
 A program issues one reusable FX instance for its controlling participant, one other participant, and two ERC-20 tokens. Either party can propose an exchange. The other confirms the two signed amounts, settling both legs atomically through the factory's shared PvP router. The counterparty can participate with zero programs.
 
+## Run the Java walkthrough
+
+The walkthrough starts with an empty local Anvil chain. Use Java 17+, Maven, Node.js 22.13+ and Foundry's `anvil` on your path. From the repository root, build the framework contracts and run the demo.
+
+```sh
+cd solidity/framework
+npm ci
+npm run build
+mvn -f ../examples/fx-spot-trade/demo/pom.xml -Pframework-fx compile exec:java
+```
+
+1. The admin deploys the participant registry, product catalog, linked FX factory and XML terms resource, and publishes the FX definition. Both participants confirm their registration. The dealer creates a program, selects its legal document and admits the counterparty.
+2. Deploy two demonstration ERC-20 tokens, EUR and USD. Each uses whole units (zero decimals).
+3. Fund the dealer with 500 EUR and the counterparty with 550 USD.
+4. The counterparty requests FX through the dealer's program. The dealer fulfils the request, creating a bilateral instance. The counterparty proposes to receive 100 EUR and pay 110 USD.
+5. Each payer approves the router for its leg. The dealer confirms the trade ID and terms. The two token transfers appear in the same transaction. The dealer finishes with 400 EUR and 110 USD, the counterparty with 100 EUR and 440 USD.
+
+The console shows the deployment addresses, trade ID, settlement transaction and balances. The demo uses unlocked accounts on its own disposable chain. For a deployment script, supply the network and signers for the admin, dealer and counterparty, and use the intended currency-token and resource addresses.
+
+To run the integration test against a fresh chain, use the same directory and compiled contracts.
+
+```sh
+mvn -f ../examples/fx-spot-trade/demo/pom.xml -Pframework-fx test
+```
+
+[Java walkthrough source](../../../../examples/fx-spot-trade/demo/src/main/java/net/finmath/smartcontract/demo/FxSpotTradeFrameworkDemo.java) · [Integration test](../../../../examples/fx-spot-trade/demo/src/test/java/net/finmath/smartcontract/demo/FxSpotTradeFrameworkIT.java)
+
 ## Publishing an FX offering
 
 For an existing deployment, use a new `ParticipantRegistry` and a catalog pointing to it. The registry deploys the program code, and earlier programs lack the bilateral request check.
