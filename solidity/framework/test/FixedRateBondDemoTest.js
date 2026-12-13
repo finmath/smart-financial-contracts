@@ -10,7 +10,7 @@ const POSITION = { undelivered: 0n, outstanding: 1n, offered: 2n, authorized: 3n
 
 describe("FixedRateBond with local demo integrations", function () {
     let f;
-    beforeEach(async function () { f = await deployFixedRateBondDemo(); });
+    beforeEach(async function () { f = await deployFixedRateBondDemo({ withBuyerProgram: false }); });
 
     async function startAssetAttempt(token, label, redeeming = false, complete = true) {
         const { bond, payment, issuer, buyer } = f;
@@ -59,10 +59,11 @@ describe("FixedRateBond with local demo integrations", function () {
         return { id, keys, payer: f.issuer };
     }
 
-    it("runs a registered bond from agreed resources through delivery, coupons and redemption", async function () {
+    it("takes a buyer without a program from request through delivery, coupons and redemption", async function () {
         const { ethers, issuer, buyer, bond, registry, factory, termsResource, documentation,
             payment, cash, token, terms } = f;
         const request = await f.issuerDesk.tradeRequestState(f.requestId);
+        expect(await f.participants.activeProgramsOf(buyer.address)).to.deep.equal([]);
         expect(request.requester).to.equal(buyer.address);
         expect(request.product).to.equal(bond.target);
         const requestSchema = JSON.parse(await f.schemas.tradeRequestSchema());

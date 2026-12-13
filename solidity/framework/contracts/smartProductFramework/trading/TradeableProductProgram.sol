@@ -105,7 +105,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     /// @notice Publish one definition revision or update the legal resource used for its next offers.
     function setOffering(bytes32 definitionId, uint256 version, address legalDocument) external onlyParticipant {
         _requireActiveDefinition(definitionId, version);
-        _requireEligible(participant, definitionId);
+        _requireActiveParticipant(participant, definitionId);
         ProductLib.finalizedLegalDocumentationHash(legalDocument);
         ProductOffering storage offering = offerings[definitionId][version];
         if (offering.currentLegalDocument == address(0)) offeringRevisions.push(OfferingRevision(definitionId, version));
@@ -124,7 +124,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         _requireOffering(definitionId, version);
         EnumerableSet.AddressSet storage whitelist = _whitelists[definitionId][version];
         if (allowed) {
-            _requireEligible(party, definitionId);
+            _requireActiveParticipant(party, definitionId);
             if (!whitelist.add(party)) return;
         } else if (!whitelist.remove(party)) return;
         emit OfferingParticipantSet(definitionId, version, party, allowed);
@@ -139,7 +139,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     function isEligibleCounterparty(bytes32 definitionId, uint256 version, address party) external view override returns (bool) {
         return _isOfferingParticipant(definitionId, version, party)
             && participantRegistry.isActiveProgram(address(this), address(productRegistry))
-            && participantRegistry.isEligibleParticipant(participant, definitionId);
+            && participantRegistry.isActiveParticipant(participant);
     }
 
     /// @notice Publish this participant's choice of indication for one current product revision.
@@ -147,7 +147,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         external onlyTrader
     {
         _requireActiveDefinition(definitionId, expectedVersion);
-        _requireEligible(participant, definitionId);
+        _requireActiveParticipant(participant, definitionId);
         _requireOffering(definitionId, expectedVersion);
         if (indicationId == bytes32(0) || !productIndication.supportsInterface(type(IProductIndication).interfaceId)) {
             revert InvalidProductIndication(productIndication, indicationId);
@@ -208,7 +208,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         address requester = _requester();
         if (requester == participant) revert SelfRequest();
         _requireActiveDefinition(productDefinitionId, expectedVersion);
-        _requireEligible(participant, productDefinitionId);
+        _requireActiveParticipant(participant, productDefinitionId);
         _requireOffering(productDefinitionId, expectedVersion);
         _requireOfferingCounterparty(productDefinitionId, expectedVersion, requester);
 
@@ -322,11 +322,11 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     }
 
     function _isOfferingParticipant(bytes32 definitionId, uint256 version, address party) private view returns (bool) {
-        return _whitelists[definitionId][version].contains(party) && participantRegistry.isEligibleParticipant(party, definitionId);
+        return _whitelists[definitionId][version].contains(party) && participantRegistry.isActiveParticipant(party);
     }
 
-    function _requireEligible(address party, bytes32 definitionId) private view {
-        if (!participantRegistry.isEligibleParticipant(party, definitionId)) revert ParticipantNotEligible(party, definitionId);
+    function _requireActiveParticipant(address party, bytes32 definitionId) private view {
+        if (!participantRegistry.isActiveParticipant(party)) revert ParticipantNotEligible(party, definitionId);
     }
 
     function _requireActiveDefinition(bytes32 definitionId, uint256 expectedVersion) private view {

@@ -168,9 +168,6 @@ interface IParticipantRegistry {
     /// @notice Returns whether the participant is known, regardless of current status.
     function isRegisteredParticipant(address participant) external view returns (bool);
 
-    /**
-     * @notice Returns whether a participant may use the given product definition.
-     * @dev Baseline rule: Active plus product-definition-specific criteria.
-     */
-    function isEligibleParticipant(address participant, bytes32 productDefinitionId) external view returns (bool);
+    /// @notice Returns whether the participant is currently active in this registry.
+    function isActiveParticipant(address participant) external view returns (bool);
 }

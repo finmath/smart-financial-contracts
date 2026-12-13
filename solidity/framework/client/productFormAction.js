@@ -2,6 +2,7 @@ import { getAddress } from "ethers";
 
 const definitionStatuses = ["Unknown", "Active", "Suspended", "Retired", "Archived"];
 const requestStatuses = ["Unknown", "Active", "Fulfilled", "Withdrawn", "Rejected", "Expired"];
+
 function check(allowed, reason) {
     return { status: allowed ? "available" : "blocked", reason };
 }
@@ -44,12 +45,12 @@ export async function resolveProductAction({
 
     async function participant(role, address) {
         if (!address) return { status: "unchecked", address: null, reason: `The ${role} participant is unspecified.` };
-        const eligible = await participants.isEligibleParticipant(address, definitionId, at);
-        if (!eligible) return { address, ...check(false, `The ${role} is not eligible for this definition.`) };
+        const active = await participants.isActiveParticipant(address, at);
+        if (!active) return { address, ...check(false, `The ${role} is not active in the participant registry.`) };
         if (role === "requester" && currentLegalDocument && !await desk.isEligibleCounterparty(definitionId, definition.version, address, at)) {
             return { address, ...check(false, "The requester is not eligible for this offering.") };
         }
-        return { address, ...check(true, `The ${role} is eligible for this definition.`) };
+        return { address, ...check(true, `The ${role} is active in the participant registry.`) };
     }
 
     if (newRequest && issuer && requester) {

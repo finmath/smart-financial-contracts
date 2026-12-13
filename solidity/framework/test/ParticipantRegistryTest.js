@@ -39,19 +39,19 @@ describe("ParticipantRegistry identity approval", function () {
 
     it("keeps the public status ordinals ordered Unknown, Pending, Active, Suspended, Revoked", async function () {
         const statuses = [await registry.participantStatus(participant.address)];
-        expect(await registry.isEligibleParticipant(participant.address, ethers.ZeroHash)).to.equal(false);
+        expect(await registry.isActiveParticipant(participant.address)).to.equal(false);
         const proposal = await propose();
         statuses.push(await registry.participantStatus(participant.address));
-        expect(await registry.isEligibleParticipant(participant.address, ethers.ZeroHash)).to.equal(false);
+        expect(await registry.isActiveParticipant(participant.address)).to.equal(false);
         await confirm(proposal);
         statuses.push(await registry.participantStatus(participant.address));
-        expect(await registry.isEligibleParticipant(participant.address, ethers.ZeroHash)).to.equal(true);
+        expect(await registry.isActiveParticipant(participant.address)).to.equal(true);
         await registry.setParticipantStatus(participant.address, SUSPENDED);
         statuses.push(await registry.participantStatus(participant.address));
-        expect(await registry.isEligibleParticipant(participant.address, ethers.ZeroHash)).to.equal(false);
+        expect(await registry.isActiveParticipant(participant.address)).to.equal(false);
         await registry.setParticipantStatus(participant.address, REVOKED);
         statuses.push(await registry.participantStatus(participant.address));
-        expect(await registry.isEligibleParticipant(participant.address, ethers.ZeroHash)).to.equal(false);
+        expect(await registry.isActiveParticipant(participant.address)).to.equal(false);
         expect(statuses).to.deep.equal([0n, 1n, 2n, 3n, 4n]);
     });
 
@@ -64,7 +64,7 @@ describe("ParticipantRegistry identity approval", function () {
         expect(stored.bic).to.equal("");
         expect(stored.registeredAt).to.be.greaterThan(0n);
         expect(await registry.isRegisteredParticipant(participant.address)).to.equal(true);
-        expect(await registry.isEligibleParticipant(participant.address, ethers.ZeroHash)).to.equal(false);
+        expect(await registry.isActiveParticipant(participant.address)).to.equal(false);
         const proposal = await registry.getPendingParticipantData(participant.address);
         expect(proposal.lei).to.equal(LEI);
         expect(proposal.bic).to.equal(BIC);
@@ -97,7 +97,7 @@ describe("ParticipantRegistry identity approval", function () {
         expect(stored.status).to.equal(ACTIVE);
         expect(stored.lei).to.equal(LEI);
         expect(stored.bic).to.equal(BIC);
-        expect(await registry.isEligibleParticipant(participant.address, ethers.ZeroHash)).to.equal(true);
+        expect(await registry.isActiveParticipant(participant.address)).to.equal(true);
         await expect(confirm(proposal)).to.be.revertedWithCustomError(registry, "NoPendingParticipantData");
         await expect(registry.getPendingParticipantData(participant.address)).to.be.revertedWithCustomError(registry, "NoPendingParticipantData");
     });
@@ -192,7 +192,7 @@ describe("ParticipantRegistry identity approval", function () {
             await confirm(proposal, participant, NEXT_BIC);
             expect(await registry.participantStatus(participant.address)).to.equal(SUSPENDED);
             expect((await registry.getParticipant(participant.address)).bic).to.equal(NEXT_BIC);
-            expect(await registry.isEligibleParticipant(participant.address, ethers.ZeroHash)).to.equal(false);
+            expect(await registry.isActiveParticipant(participant.address)).to.equal(false);
             await expect(registry.connect(participant).setParticipantStatus(participant.address, ACTIVE))
                 .to.be.revertedWith("Ownable: caller is not the owner");
             await registry.setParticipantStatus(participant.address, ACTIVE);
@@ -219,7 +219,7 @@ describe("ParticipantRegistry identity approval", function () {
                     .to.be.revertedWithCustomError(registry, "InvalidStatusTransition");
             }
             expect(await registry.isRegisteredParticipant(participant.address)).to.equal(true);
-            expect(await registry.isEligibleParticipant(participant.address, ethers.ZeroHash)).to.equal(false);
+            expect(await registry.isActiveParticipant(participant.address)).to.equal(false);
         });
     }
 

@@ -43,7 +43,7 @@ export async function eventArgs(transaction, contract, name) {
 }
 
 /** A local demonstration using existing fixed-supply tokens and operator-driven payment outcomes. */
-export async function deployFixedRateBondDemo() {
+export async function deployFixedRateBondDemo({ withBuyerProgram = true } = {}) {
     const { ethers } = await hre.network.create();
     const [operator, issuer, buyer, outsider] = await ethers.getSigners();
     await advanceTo(ethers, DEMO_DATES.clock);
@@ -86,7 +86,6 @@ export async function deployFixedRateBondDemo() {
         await confirmReviewedParticipantData(participants, participant, "00000000000000000098", "DEMOXXXX");
     }
     const issuerDesk = await createProgram(ethers, participants, issuer, registry);
-    const buyerDesk = await createProgram(ethers, participants, buyer, registry);
 
     const name = "Fixed-rate bond local demonstration";
     const definitionId = await registry.computeProductDefinitionId(name);
@@ -126,12 +125,14 @@ export async function deployFixedRateBondDemo() {
     const documentation = await resource(keccak256(toUtf8Bytes("demo:legal-documentation")), "application/xslt+xml", documentationText, issuer);
     await issuerDesk.setOffering(definitionId, definitionVersion, documentation.target);
     await issuerDesk.setOfferingParticipant(definitionId, definitionVersion, buyer.address, true);
-    await buyerDesk.setOffering(definitionId, definitionVersion, documentation.target);
-    const requested = await eventArgs(await buyerDesk.sendTradeRequest(
-        issuerDesk.target, definitionId, definitionVersion, requestedPayload), issuerDesk, "TradeRequested");
+    const requested = await eventArgs(await issuerDesk.connect(buyer).createTradeRequest(
+        definitionId, definitionVersion, requestedPayload), issuerDesk, "TradeRequested");
     const issued = await eventArgs(await issuerDesk.issueProductForRequests(
         [requested.tradeRequestId], payload), registry, "ProductIssued");
     const bond = await ethers.getContractAt("FixedRateBond", issued.product);
+    // Two-sided desk scenarios also publish a separate offering for the buyer.
+    const buyerDesk = withBuyerProgram ? await createProgram(ethers, participants, buyer, registry) : null;
+    if (buyerDesk) await buyerDesk.setOffering(definitionId, definitionVersion, documentation.target);
 
     function agreementHash(documentationHash, productAddress = bond.target) {
         const payloadHash = keccak256(abi.encode(["address", "address", TERMS_TYPE, PERIOD_TYPE + "[]"],

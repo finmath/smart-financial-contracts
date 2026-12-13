@@ -40,7 +40,7 @@ contract ParticipantRegistry is IParticipantRegistry, Ownable2Step {
     // ------------------------------ Program Directory ------------------------------ */
 
     function createProgram(address productRegistry) external override returns (address program) {
-        if (_participants[msg.sender].status != ParticipantStatus.Active) revert ParticipantNotActive(msg.sender);
+        if (!isActiveParticipant(msg.sender)) revert ParticipantNotActive(msg.sender);
         if (productRegistry.code.length == 0 || IProductDefinitionRegistry(productRegistry).participantRegistryAddress() != address(this)) {
             revert InvalidProductRegistry(productRegistry);
         }
@@ -52,7 +52,7 @@ contract ParticipantRegistry is IParticipantRegistry, Ownable2Step {
 
     function setProgramActive(address program, bool active) external override {
         if (participantOfProgram[program] != msg.sender) revert NotProgramController(program);
-        if (active && _participants[msg.sender].status != ParticipantStatus.Active) revert ParticipantNotActive(msg.sender);
+        if (active && !isActiveParticipant(msg.sender)) revert ParticipantNotActive(msg.sender);
         bool changed = active ? _activePrograms[msg.sender].add(program) : _activePrograms[msg.sender].remove(program);
         if (changed) emit ProgramStatusChanged(program, active);
     }
@@ -174,23 +174,11 @@ contract ParticipantRegistry is IParticipantRegistry, Ownable2Step {
         return _participants[participant].status != ParticipantStatus.Unknown;
     }
 
-    function isEligibleParticipant(address participant, bytes32 productDefinitionId) external view override returns (bool) {
-        Participant storage stored = _participants[participant];
-        if (stored.status != ParticipantStatus.Active) {
-            return false;
-        }
-        return _isEligibleForProductDefinition(participant, productDefinitionId, stored);
+    function isActiveParticipant(address participant) public view override returns (bool) {
+        return _participants[participant].status == ParticipantStatus.Active;
     }
 
     // ------------------------------ Business Rules ------------------------------ */
-
-    /**
-     * @dev First version: every Active participant is eligible for every definition.
-     *      Derived implementations can use the participant address, definition or data.
-     */
-    function _isEligibleForProductDefinition(address, bytes32, Participant storage) internal view virtual returns (bool) {
-        return true;
-    }
 
     /**
      * @dev Disallows owner transitions to Unknown/Pending and away from terminal Revoked.

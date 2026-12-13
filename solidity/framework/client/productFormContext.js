@@ -40,7 +40,7 @@ const participantRegistryAbi = [
     "function participantOfProgram(address) view returns (address)",
     "function isActiveProgram(address,address) view returns (bool)",
     "function activeProgramsOf(address) view returns (address[])",
-    "function isEligibleParticipant(address,bytes32) view returns (bool)"
+    "function isActiveParticipant(address) view returns (bool)"
 ];
 
 async function programsForCatalog(participants, owner, catalog, at) {

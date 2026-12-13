@@ -255,7 +255,7 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         IParticipantRegistry directory = IParticipantRegistry(participantRegistryAddress);
         if (!directory.isActiveProgram(msg.sender, address(this))) revert UnrecognizedProgram(msg.sender);
         address provider = directory.participantOfProgram(msg.sender);
-        if (!directory.isEligibleParticipant(provider, productDefinitionId)) {
+        if (!directory.isActiveParticipant(provider)) {
             revert ParticipantNotEligible(provider, productDefinitionId);
         }
 
