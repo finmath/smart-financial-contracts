@@ -9,6 +9,7 @@ import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165C
 import {IParticipantRegistry} from "../participantRegistry/IParticipantRegistry.sol";
 import {IProductDefinitionRegistry} from "../productDefinitionRegistry/IProductDefinitionRegistry.sol";
 import {IProductFactory} from "../productFactories/IProductFactory.sol";
+import {IBilateralProductFactory} from "../productFactories/IBilateralProductFactory.sol";
 import {IProductIndication} from "../productIndications/IProductIndication.sol";
 
 /// @notice One participant's program for publishing offerings and exchanging non-binding product requests.
@@ -75,6 +76,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     error InvalidTradeRequestStatus(bytes32 tradeRequestId, TradeRequestStatus status);
     error NoTradeRequests();
     error MismatchedRequest(bytes32 tradeRequestId);
+    error RequestCounterpartyMismatch(bytes32 tradeRequestId, address requester, address deploymentCounterparty);
     error UnknownOffering(bytes32 definitionId, uint256 version);
     error InvalidProductIndication(address productIndication, bytes32 indicationId);
     error InvalidIndicationStatus(address productIndication, IProductIndication.IndicationStatus status);
@@ -244,7 +246,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     }
 
     /// @notice Create a product for one or more requests of the same definition revision.
-    /// @dev The issuer supplies the deployment payload. The parties agree on the final terms in the product.
+    /// @dev A bilateral factory identifies the deployment counterparty. Every request must come from that participant.
     function issueProductForRequests(
         bytes32[] calldata tradeRequestIds, bytes calldata productPayload
     ) external onlyTrader nonReentrant returns (address product) {
@@ -252,12 +254,20 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         TradeRequest storage first = _activeRequest(tradeRequestIds[0]);
         bytes32 definitionId = first.productDefinitionId;
         uint256 version = first.productDefinitionVersion;
+        address factory = productRegistry.getProductFactoryByDefinitionId(definitionId);
+        bool bilateral = IProductFactory(factory).supportsInterface(type(IBilateralProductFactory).interfaceId);
+        address counterparty = bilateral
+            ? IBilateralProductFactory(factory).deploymentCounterparty(productPayload)
+            : address(0);
         for (uint256 i; i < tradeRequestIds.length; ++i) {
             bytes32 id = tradeRequestIds[i];
             TradeRequest storage request = _requests[id];
             if (request.status != TradeRequestStatus.Active) revert InvalidTradeRequestStatus(id, request.status);
             if (request.productDefinitionId != definitionId || request.productDefinitionVersion != version) {
                 revert MismatchedRequest(id);
+            }
+            if (bilateral && request.requester != counterparty) {
+                revert RequestCounterpartyMismatch(id, request.requester, counterparty);
             }
             _requireOfferingCounterparty(definitionId, version, request.requester);
             _close(id, request, TradeRequestStatus.Fulfilled);

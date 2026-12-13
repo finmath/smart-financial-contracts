@@ -203,4 +203,30 @@ describe("FX spot through a participant's program", function () {
         expect(await revised.productDefinitionVersion()).to.equal(2n);
         await revised.connect(dealer).inceptTrade(...offer);
     });
+
+    it("only fills requests from the FX counterparty encoded in the deployment", async function () {
+        async function request(party) {
+            const tx = await program.connect(party).createTradeRequest(definitionId, 1, "0x");
+            return (await eventArgs(tx, program, "TradeRequested")).tradeRequestId;
+        }
+        await program.setOfferingParticipant(definitionId, 1, third.address, true);
+        const first = await request(other);
+        const second = await request(other);
+        const unrelated = await request(third);
+
+        await expect(program.issueProductForRequests([first], payload(third)))
+            .to.be.revertedWithCustomError(program, "RequestCounterpartyMismatch").withArgs(first, other.address, third.address);
+        await expect(program.issueProductForRequests([first, unrelated], payload()))
+            .to.be.revertedWithCustomError(program, "RequestCounterpartyMismatch").withArgs(unrelated, third.address, other.address);
+        expect(await program.getActiveTradeRequests(definitionId)).to.have.members([first, second, unrelated]);
+
+        const fx = await issued(program.issueProductForRequests([first, second], payload()));
+        expect(await fx.partyB()).to.equal(other.address);
+        for (const requestId of [first, second]) {
+            const state = await program.tradeRequestState(requestId);
+            expect(state.status).to.equal(2n); // Fulfilled
+            expect(state.product).to.equal(fx.target);
+        }
+        expect(await program.getActiveTradeRequests(definitionId)).to.deep.equal([unrelated]);
+    });
 });

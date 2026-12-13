@@ -2,16 +2,34 @@
 pragma solidity ^0.8.24;
 
 import {ERC20PvPSettlementRouter, IERC20RouterToken} from "@finmath.net/fx-spot-trade/contracts/ERC20PvPSettlementRouter.sol";
+import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {AbstractProductFactory} from "../../smartProductFramework/productFactories/AbstractProductFactory.sol";
+import {IBilateralProductFactory} from "../../smartProductFramework/productFactories/IBilateralProductFactory.sol";
 import {ProductDeploymentParams} from "../../smartProductFramework/productFactories/ProductDeploymentTypes.sol";
 import {FxSpotTradeProduct} from "./FxSpotTradeProduct.sol";
 
 /// @notice Deploys and registers FX products with one shared ERC-20 settlement router.
-contract FxSpotTradeProductFactory is AbstractProductFactory {
+contract FxSpotTradeProductFactory is AbstractProductFactory, IBilateralProductFactory {
+    /// @dev The static tuple encoded in the productPayload for FX issuance.
+    struct FxDeployment {
+        IERC20RouterToken baseToken;
+        IERC20RouterToken quoteToken;
+        address otherParticipant;
+    }
+
     ERC20PvPSettlementRouter public immutable settlementRouter;
 
     constructor(address productRegistry_) AbstractProductFactory(productRegistry_) {
         settlementRouter = new ERC20PvPSettlementRouter(address(this));
+    }
+
+    function supportsInterface(bytes4 interfaceId) public view override(AbstractProductFactory, IERC165) returns (bool) {
+        return interfaceId == type(IBilateralProductFactory).interfaceId || super.supportsInterface(interfaceId);
+    }
+
+    /// @inheritdoc IBilateralProductFactory
+    function deploymentCounterparty(bytes calldata productPayload) external pure override returns (address) {
+        return abi.decode(productPayload, (FxDeployment)).otherParticipant;
     }
 
     function productTermsTemplateResourceType() external pure override returns (bytes32) {
@@ -24,9 +42,8 @@ contract FxSpotTradeProductFactory is AbstractProductFactory {
 
     /// @dev productPayload = abi.encode(baseToken, quoteToken, otherParticipant).
     function _deployProduct(ProductDeploymentParams calldata params) internal override returns (address product) {
-        (IERC20RouterToken base, IERC20RouterToken quote, address otherParticipant) =
-            abi.decode(params.productPayload, (IERC20RouterToken, IERC20RouterToken, address));
-        product = address(new FxSpotTradeProduct(params.common, base, quote, otherParticipant, settlementRouter));
+        FxDeployment memory fx = abi.decode(params.productPayload, (FxDeployment));
+        product = address(new FxSpotTradeProduct(params.common, fx.baseToken, fx.quoteToken, fx.otherParticipant, settlementRouter));
         settlementRouter.registerTrade(product);
     }
 }
