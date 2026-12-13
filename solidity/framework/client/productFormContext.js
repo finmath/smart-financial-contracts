@@ -127,11 +127,9 @@ export async function loadProductFormContext({ registry, definitionId, kind, rec
     ]);
     const matchesDefinition = requestState?.productDefinitionId === definitionId.toLowerCase() &&
         requestState.productDefinitionVersion === definition.version;
-    const requesterHasProgram = kind === "tradeRequest" && actingParticipant != null
-        ? (await programsForCatalog(participants, actingParticipant, catalog, at)).length > 0 : true;
     const [request, { definitionStatus, action }] = await Promise.all([
         matchesDefinition ? decodeRequest(requestState, schemas, at) : undefined,
-        resolveProductAction({ participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, requesterHasProgram, at })
+        resolveProductAction({ participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, at })
     ]);
     const nominalField = schema.quoteContext?.requestNominal;
     const storedNominal = request?.payload[nominalField?.field];

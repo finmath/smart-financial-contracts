@@ -237,11 +237,7 @@ contract TradeableProductProgram is ReentrancyGuard {
             _requireActiveProgram(msg.sender);
             return principal;
         }
-        address[] memory programs = participantRegistry.activeProgramsOf(msg.sender);
-        for (uint256 i; i < programs.length; ++i) {
-            if (address(TradeableProductProgram(programs[i]).productRegistry()) == address(productRegistry)) return msg.sender;
-        }
-        revert UnknownProgram(msg.sender);
+        return msg.sender;
     }
 
     function _recipient(address program) private view returns (TradeableProductProgram) {

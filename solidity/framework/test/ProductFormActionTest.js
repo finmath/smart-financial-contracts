@@ -75,7 +75,7 @@ describe("Product form action availability", function () {
         expect(historical.map(entry => entry.action.status)).to.deep.equal(["available", "available", "available"]);
     });
 
-    it("distinguishes missing principals, self-requests, and a participant without a canonical desk", async function () {
+    it("distinguishes missing principals, self-requests, and a participant without a program", async function () {
         const anonymous = await form();
         expect(anonymous.action.status).to.equal("unchecked");
         expect(anonymous.action.checks.requester).to.include({ status: "unchecked", address: null });
@@ -90,10 +90,12 @@ describe("Product form action availability", function () {
         await f.participants.registerParticipant({ participant: f.outsider.address, lei, bic });
         await confirmReviewedParticipantData(f.participants, f.outsider, lei, bic);
         const noDesk = await form({ actingParticipant: f.outsider.address });
-        expect(noDesk.action.status).to.equal("blocked");
-        expect(noDesk.action.reason).to.match(/no registered trading desk/);
-        await expect(f.issuerDesk.connect(f.outsider).createTradeRequest(f.definitionId, f.definitionVersion, "0x"))
-            .to.be.revertedWithCustomError(f.issuerDesk, "UnknownProgram");
+        expect(noDesk.action.status).to.equal("available");
+        const tx = await f.issuerDesk.connect(f.outsider).createTradeRequest(f.definitionId, f.definitionVersion, "0x");
+        const { tradeRequestId } = await eventArgs(tx, f.issuerDesk, "TradeRequested");
+        expect((await f.issuerDesk.tradeRequestState(tradeRequestId)).requester).to.equal(f.outsider.address);
+        await expect(f.issuerDesk.connect(f.outsider).withdrawTradeRequest(tradeRequestId)).to.emit(f.issuerDesk, "TradeRequestWithdrawn");
+        expect(await f.participants.activeProgramsOf(f.outsider.address)).to.deep.equal([]);
     });
 
     it("uses the selected active program when a provider runs several", async function () {

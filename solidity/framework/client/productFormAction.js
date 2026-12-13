@@ -20,7 +20,7 @@ function requestCheck(state, definitionId, version) {
 
 /** Availability of the desk/registry action for participant principals at the form's block. */
 export async function resolveProductAction({
-    participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, requesterHasProgram, at
+    participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, at
 }) {
     const newRequest = kind === "tradeRequest";
     const existing = requestId != null;
@@ -42,7 +42,6 @@ export async function resolveProductAction({
         if (!address) return { status: "unchecked", address: null, reason: `The ${role} participant is unspecified.` };
         const eligible = await participants.isEligibleParticipant(address, definitionId, at);
         if (!eligible) return { address, ...check(false, `The ${role} is not eligible for this definition.`) };
-        if (role === "requester" && !requesterHasProgram) return { address, ...check(false, "The requester has no registered trading desk.") };
         return { address, ...check(true, `The ${role} is eligible for this definition.`) };
     }
 
