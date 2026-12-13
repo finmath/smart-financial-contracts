@@ -70,7 +70,7 @@ describe("Fixed-rate bond deployment schema", function () {
         const expectedTerms = { ...terms, initialAggregateAmount: 60_006n, specifiedDenomination: 20_002n, interestRate: 39_876n };
         expect(payload).to.equal(encodeBondPayload(expectedTerms, couponPeriods));
 
-        const issued = await eventArgs(await issuerDesk.issueProduct(definitionId, version, payload), registry, "ProductIssued");
+        const issued = await eventArgs(await issuerDesk.createProduct(definitionId, version, payload), registry, "ProductCreated");
         const bond = await ethers.getContractAt("FixedRateBond", issued.product);
         expect(await registry.isRegisteredProduct(bond.target)).to.equal(true);
         expect(await factory.isFactoryDeployedProduct(bond.target)).to.equal(true);
@@ -119,8 +119,8 @@ describe("Fixed-rate bond deployment schema", function () {
             const issueTerms = { ...terms, couponsPerYear: frequency, pricingDate: start, issueDate: start, settlementDate: start };
             const period = { startDate: start, endDate: end, paymentDate: end, referenceStartDate: start };
             const payload = AbiCoder.defaultAbiCoder().encode(schema.abiInputs, [{ terms: issueTerms, couponPeriods: [period] }]);
-            await expect(issuerDesk.issueProduct(definitionId, definitionVersion, payload))
-                .to.emit(registry, "ProductIssued");
+            await expect(issuerDesk.createProduct(definitionId, definitionVersion, payload))
+                .to.emit(registry, "ProductCreated");
         }
     });
 
@@ -164,12 +164,12 @@ describe("Fixed-rate bond deployment schema", function () {
         }
 
         const payload = encodeBondPayload(terms, couponPeriods);
-        const direct = await eventArgs(await issuerDesk.issueProduct(definitionId, version, payload), registry, "ProductIssued");
+        const direct = await eventArgs(await issuerDesk.createProduct(definitionId, version, payload), registry, "ProductCreated");
         const requestType = "tuple(uint256 initialAggregateAmount,uint64 maturityDate,uint64 settlementDate,uint256 interestRate,uint8 couponsPerYear,uint256 issuePrice)";
         const requestBytes = AbiCoder.defaultAbiCoder().encode([requestType], [requestedTerms]);
         const request = await eventArgs(await buyerDesk.sendTradeRequest(issuerDesk.target, definitionId, version, requestBytes),
             issuerDesk, "TradeRequested");
-        const fulfilled = await eventArgs(await issuerDesk.issueProductForRequests([request.tradeRequestId], payload), registry, "ProductIssued");
+        const fulfilled = await eventArgs(await issuerDesk.createProductForRequests([request.tradeRequestId], payload), registry, "ProductCreated");
         const state = await issuerDesk.tradeRequestState(request.tradeRequestId);
         expect(state.product).to.equal(fulfilled.product);
         expect(state.productPayload).to.equal(requestBytes);

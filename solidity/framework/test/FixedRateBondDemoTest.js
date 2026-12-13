@@ -242,11 +242,39 @@ describe("FixedRateBond with local demo integrations", function () {
             .to.be.revertedWithCustomError(bond, "InvalidTradeStatus");
     });
 
+    it("finishes a pending bond sale across suspension and retirement of its offering", async function () {
+        const { issuerDesk, definitionId, definitionVersion, issuer, buyer, bond, token } = f;
+        const args = await f.tradeArguments();
+        await issuerDesk.setOfferingStatus(definitionId, definitionVersion, 2); // Suspended
+        await bond.connect(issuer).inceptTrade(...args.slice(1));
+        await issuerDesk.setOfferingStatus(definitionId, definitionVersion, 3); // Retired
+        await bond.connect(buyer).confirmTrade(...args);
+        await paySuccessfulAttempt(await startAssetAttempt(token, "delivery after retirement"));
+        expect(await bond.positionState()).to.equal(POSITION.outstanding);
+        for (const [index, coupon] of (await bond.couponSchedule()).entries()) {
+            await advanceTo(f.ethers, coupon.paymentDate);
+            await paySuccessfulAttempt(await startCoupon(index));
+        }
+        await authorizeRedemption();
+        await paySuccessfulAttempt(await startAssetAttempt(token, "redemption after retirement", true));
+        expect(await bond.positionState()).to.equal(POSITION.repaid);
+    });
+
+    it("prevents a new bond offer after retirement, including a replacement after cancellation", async function () {
+        const { issuerDesk, definitionId, definitionVersion, issuer, bond } = f;
+        const args = await f.tradeArguments();
+        await bond.connect(issuer).inceptTrade(...args.slice(1));
+        await issuerDesk.setOfferingStatus(definitionId, definitionVersion, 3);
+        await bond.connect(issuer).cancelTrade(...args);
+        await expect(bond.connect(issuer).inceptTrade(...args.slice(1)))
+            .to.be.revertedWithCustomError(bond, "OfferingNotActive").withArgs(definitionId, definitionVersion, 3);
+    });
+
     it("checks the actual buyer at issuance and offer, and settles after the program is deactivated", async function () {
         const { issuerDesk, definitionId, definitionVersion, issuer, buyer, bond, token } = f;
         const allowBuyer = allowed => issuerDesk.setOfferingParticipant(definitionId, definitionVersion, buyer.address, allowed);
         await allowBuyer(false);
-        await expect(issuerDesk.issueProduct(definitionId, definitionVersion, f.payload))
+        await expect(issuerDesk.createProduct(definitionId, definitionVersion, f.payload))
             .to.be.revertedWithCustomError(bond, "BuyerNotEligible").withArgs(buyer.address);
         const offer = (await f.tradeArguments()).slice(1);
         await expect(bond.connect(issuer).inceptTrade(...offer))
@@ -349,8 +377,8 @@ describe("FixedRateBond with local demo integrations", function () {
     it("reuses one finalized documentation resource across independently confirmed bonds", async function () {
         const { ethers, issuerDesk, issuer, buyer, bond, documentation, terms } = f;
         await f.agree();
-        const issued = await eventArgs(await issuerDesk.issueProduct(f.definitionId, f.definitionVersion, f.payload),
-            f.registry, "ProductIssued");
+        const issued = await eventArgs(await issuerDesk.createProduct(f.definitionId, f.definitionVersion, f.payload),
+            f.registry, "ProductCreated");
         const second = await ethers.getContractAt("FixedRateBond", issued.product);
         const secondHash = f.agreementHash(keccak256(await documentation.content()), second.target);
         expect(secondHash).not.to.equal(f.offeredTermsHash);
@@ -781,7 +809,7 @@ describe("FixedRateBond with local demo integrations", function () {
 
     it("rejects invalid denominations and calendar schedules through the real factory", async function () {
         const { ethers, registry, issuerDesk, bond, terms, couponPeriods, definitionId, definitionVersion } = f;
-        const issue = (changes, periods = couponPeriods) => issuerDesk.issueProduct(
+        const issue = (changes, periods = couponPeriods) => issuerDesk.createProduct(
             definitionId, definitionVersion, encodeBondPayload({ ...terms, ...changes }, periods)
         );
         await expect(issue({ specifiedDenomination: 10_000n })).to.be.revertedWithCustomError(bond, "InvalidAmount");
@@ -805,16 +833,16 @@ describe("FixedRateBond with local demo integrations", function () {
             couponsPerYear: 1, interestRate: max };
         const period = { startDate: DEMO_DATES.clock, referenceStartDate: DEMO_DATES.clock,
             endDate: terms.maturityDate, paymentDate: terms.maturityDate };
-        const issue = (changes, periods) => issuerDesk.issueProduct(definitionId, definitionVersion,
+        const issue = (changes, periods) => issuerDesk.createProduct(definitionId, definitionVersion,
             encodeBondPayload({ ...annual, ...changes }, periods));
-        const issued = await eventArgs(await issue({}, [period]), registry, "ProductIssued");
+        const issued = await eventArgs(await issue({}, [period]), registry, "ProductCreated");
         const atLimit = await ethers.getContractAt("FixedRateBond", issued.product);
         expect(await atLimit.couponAmount(0)).to.equal(max);
         await expect(issue({ interestRate: max + 1n }, [period])).to.be.revertedWithCustomError(bond, "InvalidAmount");
 
         // A single short stub still fits. In a semiannual plan with two units the later full coupon exceeds the limit.
         await expect(issue({ interestRate: max + 1n }, [{ ...period, startDate: DEMO_DATES.firstCoupon }]))
-            .to.emit(registry, "ProductIssued");
+            .to.emit(registry, "ProductCreated");
         await expect(issue({ interestRate: max + 1n, initialAggregateAmount: 2_000_000n, couponsPerYear: 2 }, couponPeriods))
             .to.be.revertedWithCustomError(bond, "InvalidAmount");
     });
@@ -827,8 +855,8 @@ describe("FixedRateBond with local demo integrations", function () {
         const periods = dates.slice(1).map((endDate, i) => ({
             referenceStartDate: dates[i], startDate: dates[i], endDate, paymentDate: endDate
         }));
-        const issue = () => issuerDesk.issueProduct(definitionId, definitionVersion, encodeBondPayload(monthly, periods));
-        await expect(issue()).to.emit(registry, "ProductIssued");
+        const issue = () => issuerDesk.createProduct(definitionId, definitionVersion, encodeBondPayload(monthly, periods));
+        await expect(issue()).to.emit(registry, "ProductCreated");
         periods[1].endDate = utc("2040-03-29");
         await expect(issue()).to.be.revertedWithCustomError(bond, "InvalidCouponPeriod").withArgs(1);
     });

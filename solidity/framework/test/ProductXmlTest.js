@@ -34,7 +34,7 @@ describe("AbstractProduct common XML envelope", function () {
         const product = await Product.deploy({
             productRegistry: registry.address,
             productProvider: provider.address,
-            issuingProgram: deployer.address,
+            originatingProgram: deployer.address,
             productDefinitionId: keccak256(toUtf8Bytes("example:definition")),
             productDefinitionVersion: 42,
             productTermsTemplate: termsAddress

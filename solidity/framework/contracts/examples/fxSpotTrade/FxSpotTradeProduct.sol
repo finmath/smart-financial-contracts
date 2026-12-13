@@ -9,7 +9,7 @@ import {AbstractProduct} from "../../smartProductFramework/products/AbstractProd
 import {ProductLib} from "../../smartProductFramework/products/ProductLib.sol";
 import {IProductOffering} from "../../smartProductFramework/trading/IProductOffering.sol";
 
-/// @notice Reusable bilateral FX product issued through one program offering.
+/// @notice Reusable bilateral FX product created through one program offering.
 contract FxSpotTradeProduct is FxSpotTrade, AbstractProduct {
     error CounterpartyNotEligible(address counterparty);
     error DefinitionUnavailable(bytes32 productDefinitionId, uint256 version);
@@ -40,17 +40,20 @@ contract FxSpotTradeProduct is FxSpotTrade, AbstractProduct {
         }
         _requireEligibleCounterparty();
         (address document, bytes32 reviewedHash) = ProductLib.decodeOfferData(data);
-        if (legalDocumentation == address(0)) {
-            (address current,,) = IProductOffering(issuingProgram).offerings(productDefinitionId, productDefinitionVersion);
-            if (document != current) revert UnexpectedLegalDocumentation(current, document);
+        // Each exchange is new business, even on an instance with an existing document.
+        (address current,,, IProductOffering.OfferingStatus status) =
+            IProductOffering(originatingProgram).offerings(productDefinitionId, productDefinitionVersion);
+        if (status != IProductOffering.OfferingStatus.Active) {
+            revert IProductOffering.OfferingNotActive(productDefinitionId, productDefinitionVersion, status);
         }
+        if (legalDocumentation == address(0) && document != current) revert UnexpectedLegalDocumentation(current, document);
         _bindLegalDocumentation(document);
         if (reviewedHash != legalDocumentationHash) revert LegalDocumentationHashMismatch(legalDocumentationHash, reviewedHash);
     }
 
     function _requireEligibleCounterparty() private view {
         // partyB is always the offering's counterparty, including when partyB incepts.
-        if (!IProductOffering(issuingProgram).isEligibleCounterparty(productDefinitionId, productDefinitionVersion, partyB)) {
+        if (!IProductOffering(originatingProgram).isEligibleCounterparty(productDefinitionId, productDefinitionVersion, partyB)) {
             revert CounterpartyNotEligible(partyB);
         }
     }

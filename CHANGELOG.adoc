@@ -14,21 +14,28 @@
 - FX Spot Trade contracts, factory, Foundry tests and ERC-8100 lifecycle
   walkthrough in `solidity/examples/fx-spot-trade/`. The existing example in
   `representable-contract-state` remains available.
-- Participant programs can issue bilateral FX spot products directly or against requests
+- Participant programs can create bilateral FX spot products directly or against requests
   from the named counterparty. Either participant can initiate an exchange.
 - The Java FX walkthrough deploys the framework and a dealer offering, funds two
   wallets and settles a requested exchange. Run it with the `framework-fx` Maven profile.
+- A participant can suspend, resume or retire one program offering per definition
+  revision. Suspension preserves open requests. Retirement expires them permanently.
+  Existing trades can still be confirmed or cancelled, and settlement continues.
 
 === Changed
+- The framework now uses `createProduct`, `createProductForRequests`, `ProductCreated`
+  and `originatingProgram`. Update contract bindings, event filters and form action
+  names as described in link:solidity/framework/README.md#migrating-from-pr-156[the migration guide].
+  The `offerings` getter appends the offering status.
 - Framework products specify their XML terms profile through `AbstractProduct._termsProfile()`.
   Custom subclasses must implement this hook when rebuilt. The bond keeps its ICMA profile.
 - Each provider's trading contract can assign its own indication to a shared product
   definition revision. Buyers discover quotes at the provider's trading address.
 - Factories can point to an optional form contract through `schemaProvider()`.
   The bond's `FixedRateBondSchemas` supplies both JSON descriptors and a shared
-  glossary reference. Requests and issuance also accept product-specific ABI payloads
+  glossary reference. Requests and product creation also accept product-specific ABI payloads
   when the factory has no schema provider.
-- The product deployment tuple now includes the issuing program. This changes
+- The product deployment tuple now includes the originating program. This changes
   the ERC-165 ID of `IProductFactory` from PR #155's `0xb019a497` to
   `0xb1494e03`. Custom factories must implement the updated `deployProduct`
   signature and advertise the new ID in `supportsInterface`.

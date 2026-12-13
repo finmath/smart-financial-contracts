@@ -19,7 +19,7 @@ const glossaryAbi = [
 ];
 const deskAbi = [
     "error UnknownTradeRequest(bytes32 tradeRequestId)",
-    "function offerings(bytes32,uint256) view returns (address currentLegalDocument, address productIndication, bytes32 indicationId)",
+    "function offerings(bytes32,uint256) view returns (address currentLegalDocument, address productIndication, bytes32 indicationId, uint8 status)",
     "function isEligibleCounterparty(bytes32,uint256,address) view returns (bool)",
     "function productIndicationOfDefinition(bytes32) view returns (address productIndication, bytes32 indicationId, uint256 partId)",
     "function tradeRequestState(bytes32) view returns ((uint8 status, uint64 createdAt, address requester, bytes32 productDefinitionId, uint256 productDefinitionVersion, bytes productPayload, address product))"
@@ -49,10 +49,10 @@ async function programsForCatalog(participants, owner, catalog, at) {
     return programs.filter((_, i) => matches[i]);
 }
 
-async function resolveDesk(participants, catalog, recipientDesk, issuer, provider, at) {
+async function resolveDesk(participants, catalog, recipientDesk, participant, provider, at) {
     let deskAddress = recipientDesk;
-    if (deskAddress == null && issuer != null) {
-        const programs = await programsForCatalog(participants, issuer, catalog, at);
+    if (deskAddress == null && participant != null) {
+        const programs = await programsForCatalog(participants, participant, catalog, at);
         if (programs.length === 0) return { selection: { status: "blocked", reason: "The provider has no active program for this catalog." } };
         if (programs.length > 1) return { selection: { status: "unchecked", reason: "Select one of the provider's active programs." } };
         [deskAddress] = programs;
@@ -131,9 +131,9 @@ export async function loadProductFormContext({ registry, definitionId, kind, rec
     const currentLegalDocument = offering && offering.currentLegalDocument !== ZeroAddress ? offering.currentLegalDocument : null;
     const matchesDefinition = requestState?.productDefinitionId === definitionId.toLowerCase() &&
         requestState.productDefinitionVersion === definition.version;
-    const [request, { definitionStatus, action }] = await Promise.all([
+    const [request, { definitionStatus, offeringStatus, action }] = await Promise.all([
         matchesDefinition ? decodeRequest(requestState, schemas, at) : undefined,
-        resolveProductAction({ participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, desk, currentLegalDocument, at })
+        resolveProductAction({ participants, definition, definitionId, kind, actingParticipant, deskParticipant, requestState, requestId, programSelection, desk, offering, at })
     ]);
     const nominalField = schema.quoteContext?.requestNominal;
     const storedNominal = request?.payload[nominalField?.field];
@@ -144,6 +144,6 @@ export async function loadProductFormContext({ registry, definitionId, kind, rec
     const requestReference = request && { recipientDesk: desk.target, requestId, definitionId, version: String(definition.version) };
     const context = { request, requestReference, quote, quoteReference: selection.reference };
     return { schema, glossaryXml, context, blockTag: block.number, blockHash: block.hash, definitionId,
-        definitionVersion: definition.version, definitionStatus, action, factoryAddress, schemaProviderAddress, currentLegalDocument,
+        definitionVersion: definition.version, definitionStatus, offeringStatus, action, factoryAddress, schemaProviderAddress, currentLegalDocument,
         recipientDesk: desk?.target ?? null, requestId: requestId ?? null, quoteSelection: selection };
 }

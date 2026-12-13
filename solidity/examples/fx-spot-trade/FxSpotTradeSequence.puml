@@ -71,9 +71,10 @@ end note
 alt Standalone creation
 PartyA -> Factory : createTrade(BaseToken, QuoteToken, PartyA, PartyB)
 Factory -> Factory : require caller is PartyA or PartyB
-else Direct issuance through Party A's program
-PartyA -> Program : issueProduct(id, version, abi.encode(BaseToken, QuoteToken, PartyB))
-Program -> Registry : issueProduct(id, version, payload)
+else Direct creation through Party A's program
+PartyA -> Program : createProduct(id, version, abi.encode(BaseToken, QuoteToken, PartyB))
+Program -> Program : require Active offering
+Program -> Registry : createProduct(id, version, payload)
 Registry -> Factory : deployProduct(common, payload)
 end
 
@@ -95,7 +96,7 @@ else Framework return
 Factory -> Factory : record deployment and emit ProductDeployed
 Factory --> Registry : product address
 Registry -> Factory : isFactoryDeployedProduct(product)
-Registry -> Registry : register product and emit ProductIssued
+Registry -> Registry : register product and emit ProductCreated
 Registry --> Program : product address
 Program --> PartyA : product address
 end
@@ -123,8 +124,8 @@ loop Successive trades on this instance: one pending quote at a time
 PartyA -> Trade ++ : inceptTrade(\n  PartyA, PartyB, tradeData,\n  +BASE_QTY, -QUOTE_QTY, settlementData\n)
 Trade -> Trade : require no pending quote\nvalidate explicit fixed parties\nauthorize caller for PartyA\nvalidate nonzero, opposite-sign legs; reject int256 minimum
 opt Framework product
-Trade -> Program : check counterparty eligibility
 Trade -> Registry : check definition revision is current and Active
+Trade -> Program : require Active offering and eligible counterparty
 Trade -> Trade : verify reviewed legal resource address and hash\npin them on first successful inception
 end
 Trade -> Trade : generate next monotonic decimal tradeId\n("1", "2", ...; never reused)\nstore record under tradeId:\n  inceptor = PartyA, position = +BASE_QTY\n  paymentAmount = -QUOTE_QTY, textual terms\n  phase = Incepted\nset latest tradeId
@@ -226,7 +227,7 @@ end
 
 note over PartyA, Trade
 This trade ID is permanently closed; another inception generates a fresh ID.
-No factory call, router re-registration or registry issuance is needed.
+The instance stays registered with the catalog and settlement router.
 Latest getters and the ERC-8100 XML view follow the latest trade.
 getTrade(id) retains each trade's terms and phase; closed records remain unchanged.
 end note

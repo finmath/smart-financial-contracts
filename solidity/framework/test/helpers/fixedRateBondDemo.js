@@ -127,8 +127,8 @@ export async function deployFixedRateBondDemo({ withBuyerProgram = true } = {}) 
     await issuerDesk.setOfferingParticipant(definitionId, definitionVersion, buyer.address, true);
     const requested = await eventArgs(await issuerDesk.connect(buyer).createTradeRequest(
         definitionId, definitionVersion, requestedPayload), issuerDesk, "TradeRequested");
-    const issued = await eventArgs(await issuerDesk.issueProductForRequests(
-        [requested.tradeRequestId], payload), registry, "ProductIssued");
+    const issued = await eventArgs(await issuerDesk.createProductForRequests(
+        [requested.tradeRequestId], payload), registry, "ProductCreated");
     const bond = await ethers.getContractAt("FixedRateBond", issued.product);
     // Two-sided desk scenarios also publish a separate offering for the buyer.
     const buyerDesk = withBuyerProgram ? await createProgram(ethers, participants, buyer, registry) : null;

@@ -1,115 +1,113 @@
-# Factory, Emission und Kuponrechnung des Festzinsbonds
+# Fixed-rate bond factory, issuance and coupon calculation
 
-Die Factory verweist optional auf `FixedRateBondSchemas`. Dieser Vertrag beschreibt die Eingaben für unverbindliche Trade Requests und für die Emission. Bei der Erzeugung lässt der Bond Konditionen und Kuponplan durch `FixedRateBondSpec` prüfen. Er berechnet die geschuldeten Beträge und stellt sie für die Dokumentdarstellung bereit. `FixedRateBondCouponSettlement` wickelt die Kuponzahlungen ab.
+The factory can reference `FixedRateBondSchemas`, which describes the inputs for non-binding trade requests and bond issuance. During construction, the bond calls `FixedRateBondSpec` to validate its terms and coupon schedule. The bond calculates the amounts due and exposes them for document rendering. `FixedRateBondCouponSettlement` handles coupon payments.
 
-## 1. Schemata für Anfrage und Emission
+## 1. Trade request and issuance schemas
 
-Anwendungen ermitteln über ERC-165, ob die Factory `IProductSchemaSource` unterstützt. Dessen `schemaProvider()` liefert die Adresse des optionalen Vertrags. Dort beschreibt `IProductSchemas.tradeRequestSchema()` die Anfrage. `IProductSchemas.deploymentSchema()` beschreibt die Emissionskonditionen samt Kuponplan. Beide liefern versioniertes JSON mit `abiInputs`, Feldbeschreibungen, festen Konventionen und Glossarverweis.
+Applications use ERC-165 to check whether the factory supports `IProductSchemaSource`. Its `schemaProvider()` getter returns the optional provider's address. On that contract, `IProductSchemas.tradeRequestSchema()` describes the request and `IProductSchemas.deploymentSchema()` describes the full issuance terms, including the coupon schedule. Both return versioned JSON with ordered `abiInputs`, field descriptions, fixed conventions and a glossary reference.
 
-Das Bond-Schema gibt gespeicherten Käuferwünschen Vorrang. Die Anfrage enthält sechs Konditionen. Bei der Emission zu dieser Anfrage kann der Anbieter eine aktuelle Quote ausdrücklich auswählen, um weitere Felder vorzubelegen. Der Client prüft ihre Quelle, ihren Inhalt und, falls veröffentlicht, ihre Version. Ohne Auswahl greifen für offene Felder die deklarierten Feld- und Typstandards. Das Formular weist die Herkunft jedes Vorschlags und die Zulässigkeit der Aktion auf der gelesenen Blockhöhe aus. Verbindlich werden die Konditionen bei der Bestätigung im Produkt. [Felder und Lesebeispiel](README.md#trade-request-and-issuance-forms)
+The six terms stored in the buyer's request take precedence. When fulfilling the request, the provider can explicitly select a current quote to prefill additional fields. The client checks the source, content and, where available, the publication version. Remaining fields use the declared field defaults, then type defaults. The form shows the source of each suggestion and whether the action is available at the selected block. The parties agree to the terms when the trade is confirmed on the product. [Fields and example](README.md#trade-request-and-issuance-forms)
 
-Die frühere partielle JSON-Ansicht verwendete eine `partId` für „Emissionsschema“. Im neuen ABI steht diese Bedeutung im Getter `deploymentSchema()`.
+The earlier partial JSON view used a `partId` to identify the issuance schema. The ABI now exposes it through `deploymentSchema()`.
 
-`IJSONRepresentableState.stateJsonTemplate()` kann technisch denselben String liefern. Die lokale Referenzschnittstelle beschreibt damit allerdings die kanonische JSON-Sicht auf den Vertragszustand. Zwei Blöcke unmittelbar vor und nach einer Emission haben dasselbe Eingabeschema. Die Antwort der Factory auf `isFactoryDeployedProduct(bond)` hat sich in der Zwischenzeit geändert und ist für die Echtheitsprüfung der Registry relevant. Eine kanonische Factory-Ansicht müsste diesen Zustand rekonstruierbar machen. Eine zusätzliche Liste aller Bonds allein für die Schemaabfrage wäre unnötiger Speicheraufwand. Wird später tatsächlich eine vollständige Factory-Darstellung gebraucht, kann sie das Deployment-Schema als Bestandteil enthalten. Der ERC-8100-Entwurf reserviert die JSON-Signaturen und definiert das XML-Bindungsprofil. [Lokale Referenzschnittstellen](../../erc8100/IRepresentableState.sol) · [ERC-8100](https://ercs.ethereum.org/ERCS/erc-8100#rationale)
+`IJSONRepresentableState.stateJsonTemplate()` could return the same string, but the local reference interface defines this method as the canonical JSON view of contract state. Consider two blocks immediately before and after issuance. The input schema stays the same, while the result of `isFactoryDeployedProduct(bond)` changes. The registry relies on that result to verify provenance. A canonical factory view would need to let clients reconstruct that state. Keeping an additional list of all bonds solely for schema discovery would waste storage. A future full representation of the factory could include the deployment schema. The ERC-8100 draft reserves the JSON signatures and defines the XML binding profile. [Local reference interfaces](../../erc8100/IRepresentableState.sol) · [ERC-8100](https://ercs.ethereum.org/ERCS/erc-8100#rationale)
 
-Die Registry prüft die Produkt-Factory und das finalisierte Konditionentemplate. Ein produktspezifischer Encoder kann Requests und Emissionen direkt vorbereiten. Bei fehlender Erweiterung oder Provider-Adresse null meldet der generische Formular-Client `NO_PRODUCT_FORM_SCHEMA`. Um einen neuen Schema-Provider zu wählen, wird eine Factory mit der gewünschten Adresse als neue Definitionsrevision veröffentlicht. [Schema-Schnittstellen](../../smartProductFramework/productFactories/IProductSchemas.sol)
+The registry checks the factory and the finalized terms template. A product-specific encoder can prepare either payload directly. If the factory lacks the extension or returns the zero address, the generic form client reports `NO_PRODUCT_FORM_SCHEMA`. To change providers, publish a new definition revision with a factory configured for the desired provider address. [Schema interfaces](../../smartProductFramework/productFactories/IProductSchemas.sol)
 
-Jeder Anbieter kann über seinen Trading-Contract für eine Produktrevision eine eigene Indikation oder die eines Dritten auswählen. Die Factory gibt die kompatible Kategorie vor. Der Käufer ermittelt den Desk des gewünschten Anbieters über das Verzeichnis der Registry und kann dort die Zuordnung vor seiner Anfrage lesen. Eine neue Definitionsrevision erfordert eine neue Zuordnung durch den jeweiligen Anbieter. Das optionale ERC-165-Interface `IActiveQuotes` beschreibt die Lesefunktion und die wirtschaftlichen Einheiten. Ohne diese Fähigkeit kann der Käufer das Formular manuell ausfüllen. [Trading-Contract](../../smartProductFramework/trading/TradeableProductProgram.sol) · [Quote-Leseschnittstelle](../../smartProductFramework/productIndications/IActiveQuotes.sol)
+For each definition revision, the provider's trading program can select its own indication or a third party's. The factory determines the accepted category. Buyers can discover the provider's programs in the participant registry and read the selected program's assignment before submitting a request. Each new revision requires a fresh assignment. The optional ERC-165 interface `IActiveQuotes` specifies how to read quotes and interpret their units. Buyers can fill in the form manually if the source lacks this interface. [Trading program](../../smartProductFramework/trading/TradeableProductProgram.sol) · [Quote interface](../../smartProductFramework/productIndications/IActiveQuotes.sol)
 
-## 2. Produktkonventionen und Glossar
+## 2. Product conventions and glossary
 
-`FixedRateBondSpec.sol` fasst die typisierten Produktkonventionen und die gemeinsam verwendeten Termtypen zusammen. Die Spezifikation enthält die drei fachlich benannten Skalen und die ausgewählte Zinstagekonvention als typisierten Wert. Nominalbeträge verwenden zwei Nachkommastellen, Emissions- und Rückzahlungsprozentsätze vier und der jährliche Kuponsatz ebenfalls vier. Trotz gleicher aktueller Werte bleiben die beiden Prozentskalen fachlich getrennt.
+`FixedRateBondSpec.sol` defines the shared term types, the typed day-count convention and three decimal scales. Nominal amounts use two decimal places. Issue price and redemption value use four decimal places as percentages of par. The annual coupon rate also uses four decimal places as a percentage. The price and rate scales remain separate because they describe different quantities.
 
-Der Bond und sein Schema beziehen diese Entscheidungen aus derselben Spezifikation. Eine einzige Zuordnung übersetzt beispielsweise den internen ICMA-Wert in den veröffentlichten Code `ICMA_ACT/ACT`. Bestehende Templates können Skalen und Konvention über `amountScale()`, `percentageScale()`, `rateScale()` und `dayCountConvention()` abfragen. Der Bond verwendet dieselbe Prozentskala für Emissionspreis und Rückzahlung.
+The bond and schema share this specification. A single mapping translates the internal ICMA value to the published code `ICMA_ACT/ACT`. Templates can query `amountScale()`, `percentageScale()`, `rateScale()` and `dayCountConvention()`. The bond uses the same percentage scale for issue price and redemption.
 
-Das XML-Glossar definiert die Bedeutung von Referenzen wie `decimal2` oder `decimal4` für Clients. Solidity verwendet die zur Übersetzungszeit bekannten Produktwerte. Der Integrationstest löst alle Referenzen aus dem ausgelieferten JSON im tatsächlichen XML auf und vergleicht ABI-Typ, Skala, Zinstagecode und zugelassene Frequenzen mit den Gettern und dem Verhalten bei der Emission. So entsteht Konsistenz ohne XML-Verarbeitung während einer Zahlung. [Produktspezifikation](FixedRateBondSpec.sol) · [Parameter-Glossar](../../../resources/deployment/parameter-glossary.xml)
+The XML glossary defines references such as `decimal2` and `decimal4` for clients. Solidity uses values known at compile time. The integration test resolves every reference in the published JSON against the actual XML. It checks ABI types, scales, the day-count code and allowed frequencies against the getters and issuance behavior. Payments require no XML parsing. [Product specification](FixedRateBondSpec.sol) · [Parameter glossary](../../../resources/deployment/parameter-glossary.xml)
 
-## 3. Bindung an die Glossarversion
+## 3. Pinning the glossary version
 
-Für diese Iteration bleiben `GLOSSARY_HASH`, Ressourcentyp, Medientyp und Finalisierungsprüfung bestehen. Sie beantworten unterschiedliche Fragen. Die Finalisierung fixiert den Inhalt an dieser Adresse. Der Ressourcentyp bezeichnet seine Rolle. Der im Code von `FixedRateBondSchemas` festgelegte Hash prüft zusätzlich, dass die übergebene Adresse auf genau die für diese Implementierung geprüften XML-Bytes zeigt. Eine andere Adresse mit identischem Inhalt darf verwendet werden.
+`FixedRateBondSchemas` checks the resource type, media type, finalization status and `GLOSSARY_HASH`. Finalization fixes the content at the given address. The resource type identifies its role, and the media type identifies the format. The hard-coded hash verifies the exact XML bytes reviewed for this implementation. Another address can supply identical content.
 
-Für eine spätere Iteration ist eine zweite Vertrauensentscheidung möglich. Der Schema-Provider könnte bei der Konstruktion eine freigegebene, finalisierte Ressource akzeptieren und deren eigenen Hash zusammen mit der Adresse unveränderlich übernehmen. Dann könnte dieselbe Implementierung des Providers auch mit einem erweiterten Glossar deployt werden. Der Herausgeber der Produktdefinition müsste in diesem Fall sicherstellen, dass vorhandene Definitionen wie `decimal2` weiterhin exakt die erwartete Bedeutung haben. Ein Ressourcentyp allein garantiert das nicht.
+A future provider could accept an approved, finalized resource at construction and store its address and content hash immutably. The same provider implementation could then support an extended glossary. The publisher of the product definition would be responsible for verifying that existing entries such as `decimal2` retained their precise meaning. The resource type alone cannot guarantee this.
 
-## 4. Factory-Code und EVM-Vertragserzeugung
+## 4. Factory code and EVM contract creation
 
-Die frühere Factory enthielt mit `new FixedRateBond(...)` den Erzeugungscode des Bonds in ihrem **Laufzeitbytecode**. Dazu gehört der Bond-Konstruktor. Die Länge der konkreten Transaktions-Payload beeinflusst Decodierkosten und Speicherbedarf für den Kuponplan. Das Limit für den auszuliefernden Factory-Code gilt schon vor der ersten Emission. [Erzeugung von Verträgen in Solidity](https://docs.soliditylang.org/en/latest/contracts.html#creating-contracts) · [Größenlimit nach EIP-170](https://eips.ethereum.org/EIPS/eip-170)
+The original factory used `new FixedRateBond(...)`, embedding the bond's creation code, including the constructor, in the factory's **runtime bytecode**. Transaction payload length affects decoding costs and memory use for the coupon schedule. The factory must already meet the code size limit when deployed, before the first issuance. [Creating contracts in Solidity](https://docs.soliditylang.org/en/latest/contracts.html#creating-contracts) · [EIP-170 size limit](https://eips.ethereum.org/EIPS/eip-170)
 
-Vergleichsbuilds aus demselben Hardhat-Compilereingang mit Solidity 0.8.26, Shanghai, `viaIR` und einem Optimizer-Lauf. Angegeben sind Bytes Laufzeitcode. Das Limit gilt für jeden Vertrag und jede extern deployte Library einzeln.
+The following experiments predate the changes to the factory interface and coupon calculation. All builds used the same Hardhat compiler input, Solidity 0.8.26, Shanghai, `viaIR` and one optimizer run. The runtime size limit applies separately to each contract and each externally deployed library.
 
-| Variante | Factory | Weitere relevante Größe | Ergebnis |
+| Variant | Factory bytes | Other measurements | Result |
 |---|---:|---|---|
-| Ausgangsstand mit externer Deployment-Library | 21.892 | 2.684 Byte Reserve in der Factory | deploybar |
-| Nur JSON-Funktion in die Factory eingebettet | 25.072 | Initialisierung weiterhin extern | 496 Byte über dem Limit |
-| Nur Initialisierung in den Bond-Konstruktor eingebettet | 25.072 | Erzeugungscode des Bonds wächst von 19.709 auf 22.889 Byte | 496 Byte über dem Limit |
-| JSON und Initialisierung eingebettet | 28.252 | `new FixedRateBond` weiterhin in der Factory | 3.676 Byte über dem Limit |
-| Nur die Vertragserzeugung extern verlinkt | 5.441 | Erzeugungs-Library 23.448 Byte, 1.128 Byte Reserve | beide deploybar nach Größe |
+| Baseline with an external deployment library | 21,892 | 2,684 bytes available in the factory | Within limit |
+| Only the JSON function inlined | 25,072 | Initialization remains external | 496 bytes over |
+| Only initialization moved into the bond constructor | 25,072 | Bond creation code grows from 19,709 to 22,889 bytes | 496 bytes over |
+| Both JSON and initialization inlined | 28,252 | Factory still contains `new FixedRateBond` | 3,676 bytes over |
+| Only contract creation linked externally | 5,441 | Creation library uses 23,448 bytes with 1,128 bytes to spare | Both within limit |
 
-Das JSON entsteht im optionalen Schema-Provider, dessen Adresse die Bond-Factory bei ihrer Erzeugung übernimmt. Der Bond-Konstruktor decodiert die Payload einmal und ruft `FixedRateBondSpec.validate(payload, block.timestamp)` auf. Die Spezifikation prüft unter anderem die Teilbarkeit des Gesamtnominals durch die Stückelung, die Reihenfolge der Emissionsdaten und den lückenlosen Anschluss der Kuponperioden an die Referenztermine. Der explizite Zeitparameter erlaubt eine zustandsfreie Prüfung von Fälligkeit und Zahlungsfenstern. Der Bond speichert die geprüften Perioden und berechnet den Konditionenhash unter Einbeziehung seiner eigenen Adresse. Die extern verlinkte Library `FixedRateBondCreator` kapselt den Erzeugungscode für `new FixedRateBond(...)`.
+The optional schema provider generates the JSON. The factory receives its address at construction. The bond constructor decodes the payload once and calls `FixedRateBondSpec.validate(payload, block.timestamp)`. The specification checks that the denomination divides the total nominal amount evenly, that issuance dates are in order and that coupon periods align with the reference dates without gaps. Passing the timestamp explicitly allows stateless checks of maturity and payment windows. The bond stores the validated periods and includes its own address in the terms hash.
 
-Die Erzeugungs-Library läuft per `DELEGATECALL` im Kontext der Factory. Damit bleibt die Factory aus Sicht des neuen Bonds der Erzeuger. Das ist fachlich relevant, weil der Bond `productFactory = msg.sender` setzt und der Konditionenhash die eigene Bond-Adresse enthält. Ein eigenständiger Deployer mit gewöhnlichem externem Aufruf hätte eine andere Absendersemantik. Beide Varianten mit extern verlinktem Code verwenden reguläre Solidity-Mechanismen. [AbstractProduct](../../smartProductFramework/products/AbstractProduct.sol) · [Solidity-Libraries](https://docs.soliditylang.org/en/latest/contracts.html#libraries)
+The externally linked library `FixedRateBondCreator` contains the creation code for `new FixedRateBond(...)`. It runs in the factory's context through `DELEGATECALL`. The bond therefore sees the factory as its creator, records `productFactory = msg.sender` and includes the bond address in its terms hash. A regular external call to a separate deployer would change the sender. Both linked variants use standard Solidity mechanisms. [AbstractProduct](../../smartProductFramework/products/AbstractProduct.sol) · [Solidity libraries](https://docs.soliditylang.org/en/latest/contracts.html#libraries)
 
-Für das Deployment werden die Adressen von `ProductLib`, `FixedRateBondSpec` und `FixedRateBondCouponSettlement` in den Creator verlinkt. Die Factory wird anschließend mit dessen Adresse verlinkt. Die externe reine Funktion `FixedRateBondSpec.validate` hält den Code für die Emissionsprüfung aus dem Erzeugungscode des Bonds heraus. Es fällt ein Library-Aufruf pro Emission an. Mehrere Factories derselben Implementierung können auf derselben Chain denselben Creator und damit dieselbe bereitgestellte Prüfbibliothek verwenden. [Deployment im Beispiel](README.md#components-and-scope)
+Link `ProductLib`, `FixedRateBondSpec` and `FixedRateBondCouponSettlement` into the creator, then link the creator into the factory. The external pure function `FixedRateBondSpec.validate` keeps validation logic out of the bond's creation code at the cost of one library call per issuance. Factories using the same implementation on the same chain can share a creator and its deployed validation library. [Example deployment](README.md#components-and-scope)
 
-Die obige Tabelle zeigt die isolierten Compiler-Versuche vor der Umstellung der Factory-Schnittstelle und der Kuponrechnung.
+## 5. Calculating a coupon in one call
 
-## 5. Ein Aufruf für die Kuponberechnung
+The pure function `CouponMath.amountPerUnit(principal, rate, rateScale, convention, period)` takes the denomination in minor currency units, the annualized percentage rate, its decimal scale, the typed day-count convention and the accrual period. `period` includes unadjusted start and end dates plus the reference dates and frequency required for ICMA. This bond uses the unadjusted period end as the reference end. The actual payment date determines only when payment is due.
 
-`CouponMath.amountPerUnit(principal, rate, rateScale, convention, period)` ist eine reine Funktion. Sie bekommt die Stückelung in kleinster Währungseinheit, den annualisierten Satz in Prozent, dessen Dezimalskala, die typisierte Day-Count-Konvention und eine Zinsperiode. `period` enthält unadjustierten Anfang und Ende sowie die für ICMA benötigten Referenzdaten und Frequenz. Beim aktuellen Bond ist das Referenzende das unadjustierte Periodenende. Der tatsächliche Zahlungstag steuert ausschließlich die Fälligkeit.
-
-| Konvention | Zähler der Jahresfraktion | Nenner |
+| Convention | Year fraction numerator | Denominator |
 |---|---|---|
-| ACT/360 | Tatsächliche Kalendertage der Zinsperiode | 360 |
-| ACT/365 Fixed | Tatsächliche Kalendertage der Zinsperiode | 365, auch im Schaltjahr |
-| ACT/ACT ICMA innerhalb einer Referenzperiode | Tatsächliche Kalendertage der Zinsperiode | Tage der regulären Referenzperiode × Kuponfrequenz |
+| ACT/360 | Actual calendar days in the accrual period | 360 |
+| ACT/365 Fixed | Actual calendar days in the accrual period | 365, including in leap years |
+| ACT/ACT ICMA within one reference period | Actual calendar days in the accrual period | Days in the regular reference period × coupons per year |
 
-Die Library prüft die für die gewählte Konvention benötigten Daten, bildet die Jahresfraktion als ganzzahligen Bruch und berechnet den abgerundeten Betrag pro Stückelung. Für einen skalierten Prozentsatz gilt `floor(principal × rate × Zähler / (100 × 10^rateScale × Nenner))`. Der Rechenweg erhält die Zwischenpräzision bis zu dieser Rundung. Die tatsächlichen Tage werden aus UTC-Kalenderdaten abgeleitet. Durch vollständige Referenzdaten kann die generische Schnittstelle auch kurze Perioden ausdrücken. Für lange ICMA-Stubs wären mehrere Referenzperioden erforderlich. Der Festzinsbond bietet weiterhin nur sein bisheriges ICMA-Profil mit regulären Perioden und gegebenenfalls kurzer erster Periode an. [Aktuelle Rechenregeln](../../smartProductFramework/products/CouponMath.sol)
+The library validates the inputs for the selected convention and represents the year fraction as a ratio of integers. For a scaled percentage rate, the coupon per unit is `floor(principal × rate × numerator / (100 × 10^rateScale × denominator))`. The calculation preserves precision until this final rounding step. Actual days come from UTC calendar dates. Explicit reference dates let the generic interface represent short periods. Long ICMA stubs would require multiple reference periods. This bond supports regular ICMA periods and an optional short first period. [Calculation rules](../../smartProductFramework/products/CouponMath.sol)
 
-Der Compiler bettet `CouponMath.amountPerUnit` in den Bond ein. Kuponabfragen und die Berechnung des Zahlungsanspruchs verwenden damit den lokalen Rechencode. `couponSchedule()` zeigt den gerundeten Kupon pro Stück. `couponAmount(index)` multipliziert ihn mit der Stückzahl und liefert den geschuldeten Betrag auch für die Zahlungsanforderung. Im Testvektor ergeben drei Stücke mit je 206 kleinsten Währungseinheiten insgesamt 618. Eine Berechnung auf dem Gesamtnominal ergäbe 619. [Kupon-Testvektoren](../../../test/CouponMath.t.sol)
+The compiler inlines `CouponMath.amountPerUnit` in the bond. Both coupon queries and payment requests use this local calculation. `couponSchedule()` reports the rounded coupon per unit. `couponAmount(index)` multiplies it by the number of units to determine the total due. In the test case, three units at 206 minor currency units each yield 618. Calculating on the aggregate nominal amount would yield 619. [Coupon test cases](../../../test/CouponMath.t.sol)
 
-`FixedRateBondCouponSettlement` prüft die Zahlungsanforderung, ordnet die Payment-ID dem Kupon zu und verarbeitet die Rückmeldungen des Zahlungsmoduls. Bei Erfolg oder Fehlschlag verifiziert sie den freigegebenen Schlüssel und hält das Ergebnis im Zahlungsstatus fest. Der Bond führt den ERC-6123-Handschlag und stellt Dokumentstatus, Zahlungsfrequenz und Zustandsversion bereit. [Kuponabwicklung](FixedRateBondCouponSettlement.sol) · [Festzinsbond](FixedRateBond.sol)
+`FixedRateBondCouponSettlement` checks the payment request, associates the payment ID with the coupon and handles callbacks from the payment module. On success or failure it verifies the released key and records the outcome in the payment status. The bond performs the ERC-6123 handshake and exposes the document status, payment frequency and state version. [Coupon settlement](FixedRateBondCouponSettlement.sol) · [Fixed-rate bond](FixedRateBond.sol)
 
-## 6. Gemeinsame Termtypen und Abnahme
+## 6. Shared term types and acceptance criteria
 
-Die drei Structs in `FixedRateBondSpec.sol` beschreiben Konditionen, Perioden und das äußere Payload-Tupel. Für Encoder sind die Feldreihenfolge, ABI-Breiten und das dynamische Perioden-Array entscheidend. [Termtypen und Emissionsregeln](FixedRateBondSpec.sol)
+The three structs in `FixedRateBondSpec.sol` describe the terms, coupon periods and outer payload tuple. Encoders must preserve field order, ABI widths and the dynamic array of periods. [Term types and issuance rules](FixedRateBondSpec.sol)
 
-Für die Abnahme des finalen Stands gelten fünf Kriterien.
+The implementation must meet five acceptance criteria.
 
-1. Ein Client liest Registry, Factory-Adresse des Schema-Providers, Schema und Glossar. Die daraus encodierte Payload entspricht dem bisherigen Referenzencoder und erzeugt über `issueProduct` einen Bond mit denselben Konditionen und Perioden.
-2. Der Bond nennt die richtige Factory, die Registry bestätigt seine Herkunft, und der Konditionenhash stimmt mit der unabhängigen Berechnung für die tatsächlich erzeugte Bond-Adresse überein. Der ERC-6123-Handschlag bestätigt den daraus gebildeten Vereinbarungshash einschließlich Legal Documentation, Asset-Token und Zahlungsmodul.
-3. Schema, öffentliche Konventions-Getter und Glossar stimmen überein. Eine Ressource mit abweichenden Bytes oder falschem Typ scheitert beim Deployment von `FixedRateBondSchemas`. Mehrere Factories können denselben Schema-Provider verwenden.
-4. Der Settlementbetrag entspricht sowohl `couponAmount(index)` als auch dem Stückbetrag aus `couponSchedule()` multipliziert mit der Stückzahl. Die Tests decken reguläre und kurze ICMA-Perioden, die beiden festen Nenner, Schaltjahr, ungültige Referenzdaten, große Eingaben und Rundung pro Stück ab.
-5. Factory, Creator und Bond lassen sich unter den normalen EVM-Größenlimits deployen. Ein Größen- und Gasvergleich mit identischen Eingaben dokumentiert den Aufwand der Architektur.
+1. A client discovers the schema provider through the registry and factory, reads the schema and glossary, and matches the reference encoder's payload. Calling `createProduct` produces a bond with the same terms and periods.
+2. The bond identifies its factory, the registry verifies provenance and an independent calculation using the deployed bond address reproduces the terms hash. The ERC-6123 handshake confirms the resulting agreement hash, including the legal documentation, asset token and payment module.
+3. The schema, public convention getters and glossary agree. Incorrect resource bytes or type cause deployment of `FixedRateBondSchemas` to fail. Several factories can share a schema provider.
+4. The coupon payment equals both `couponAmount(index)` and the per-unit amount from `couponSchedule()` multiplied by the unit count. Tests cover regular and short ICMA periods, both fixed denominators, leap years, invalid reference dates, large inputs and per-unit rounding.
+5. The factory, creator and bond deploy under standard EVM size limits. Size and gas measurements using identical inputs document the cost of this design.
 
-### Vertragsgrößen mit optionalem Schema-Provider
+### Contract sizes in the build with an optional schema provider
 
-Im Framework-Build mit Solidity 0.8.26 hat die `FixedRateBondFactory` 1.935 Byte Laufzeitcode. Der wiederverwendbare `FixedRateBondSchemas` enthält weitere 8.838 Byte und wird nur für die generischen Formulare benötigt. Der Creator hat 23.239 Byte, die einzelne Bond-Instanz 19.268 Byte.
+In the measured Solidity 0.8.26 framework build, `FixedRateBondFactory` used 1,935 bytes of runtime code. The reusable `FixedRateBondSchemas` used another 8,838 bytes and was needed only for generic forms. The creator used 23,239 bytes and each bond instance used 19,268 bytes.
 
-### Historische Vertragsgrößen vor Einführung des Schema-Providers
+### Historical contract sizes before the schema provider
 
-Der damalige Build mit Solidity 0.8.26 enthielt die beiden Schemata im Laufzeitcode der Factory.
+This Solidity 0.8.26 build included both schemas in the factory's runtime code.
 
-| Vertrag | Byte |
+| Contract | Bytes |
 |---|---:|
-| `FixedRateBondFactory` mit Anfrage- und Emissionsschema | 10.234 |
-| `FixedRateBondCreator` | 23.237 |
-| `FixedRateBondSpec` | 3.150 |
-| `FixedRateBond` | 19.266 |
-| `FixedRateBondCouponSettlement` | 3.144 |
+| `FixedRateBondFactory` with request and issuance schemas | 10,234 |
+| `FixedRateBondCreator` | 23,237 |
+| `FixedRateBondSpec` | 3,150 |
+| `FixedRateBond` | 19,266 |
+| `FixedRateBondCouponSettlement` | 3,144 |
 
-Mit eingebetteter Emissionsprüfung erreichte der Creator im Vergleichsbuild 25.142 Byte. Die Verlinkung von `FixedRateBondSpec.validate` lässt ihm 1.339 Byte Reserve. Der Bond-Konstruktor ruft diese Funktion einmal je Emission auf.
+Inlining issuance validation increased the creator's size to 25,142 bytes in the comparison build. Linking `FixedRateBondSpec.validate` left 1,339 bytes to spare. The bond constructor calls this function once per issuance.
 
-### Historische Messwerte vor der Trennung der Kuponabwicklung
+### Historical measurements before separating coupon settlement
 
-Beide Durchläufe verwenden die lokale Hardhat-Chain mit aktiven Größenlimits. Gemessen wurde die direkte Emission über `TradingContract.issueProduct` nach Aufbau derselben Demo mit zwei Kuponperioden. Der Hash der ABI-Payload war in beiden Fällen `0x4fc10578c663ff5ed75034131031ea7189a738bb296c4eb32743034bc3a2b04b`. Deployment und Emission sind Gaswerte aus Transaktionsbelegen. Beim lesenden Schemaabruf wurde `estimateGas` verwendet.
+Both runs used the local Hardhat chain with size limits enabled. Each measured direct issuance through `TradingContract.issueProduct` after setting up the same demo with two coupon periods. Both ABI payloads had the hash `0x4fc10578c663ff5ed75034131031ea7189a738bb296c4eb32743034bc3a2b04b`. Deployment and issuance gas figures came from transaction receipts. The schema read used `estimateGas`.
 
-| Messung | Vor dem Umbau | Mit Creator und direktem Schema |
+| Measurement | Before refactoring | With creator and direct schema |
 |---|---:|---:|
-| Factory, Laufzeitcode in Byte | 21.892 | 6.588 |
-| Externe Deployment-Library bzw. Creator, Laufzeitcode in Byte | 8.799 | 23.477 |
-| Emittierter Bond, Laufzeitcode in Byte | 17.735 | 17.735 |
-| Factory-Deployment, Gas | 4.816.228 | 1.530.532 |
-| Erstdeployment von Factory und drei verlinkten Libraries zusammen, Gas | 9.710.061 | 9.654.676 |
-| Schemaabruf, geschätztes Gas | 72.219 | 67.262 |
-| Emission eines weiteren Bonds mit zwei Kuponperioden, Gas | 3.901.266 | 3.895.761 |
+| Factory runtime code, bytes | 21,892 | 6,588 |
+| External deployment library or creator runtime code, bytes | 8,799 | 23,477 |
+| Issued bond runtime code, bytes | 17,735 | 17,735 |
+| Factory deployment, gas | 4,816,228 | 1,530,532 |
+| Initial deployment of factory and three linked libraries, gas | 9,710,061 | 9,654,676 |
+| Schema read, estimated gas | 72,219 | 67,262 |
+| Issuing another bond with two coupon periods, gas | 3,901,266 | 3,895,761 |
 
-Die damalige Erstbereitstellung umfasste `ProductLib`, die frühere `FixedRateBondLib`, die jeweilige Erzeugungs- oder Deployment-Library und die Factory. Gemeinsam verwendete Infrastruktur wie Registry und Glossar war in beiden Spalten ausgeklammert. In diesem Vergleich hatte der Creator 1.099 Byte Reserve bis zum Größenlimit für Laufzeitcode.
+The initial deployment included `ProductLib`, the former `FixedRateBondLib`, the corresponding creation or deployment library and the factory. Both columns exclude shared infrastructure such as the registry and glossary. In this comparison the creator had 1,099 bytes to spare under the runtime code limit.

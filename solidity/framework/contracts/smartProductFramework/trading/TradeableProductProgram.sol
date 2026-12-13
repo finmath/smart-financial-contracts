@@ -13,7 +13,7 @@ import {IBilateralProductFactory} from "../productFactories/IBilateralProductFac
 import {IProductIndication} from "../productIndications/IProductIndication.sol";
 
 /// @notice One participant's program for publishing offerings and exchanging non-binding product requests.
-/// @dev The recipient stores the request. Issuance registers a product; both parties agree on its terms in the product.
+/// @dev The program stores requests and initiates product creation. The parties agree on terms in the product.
 contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     using EnumerableSet for EnumerableSet.AddressSet;
     using EnumerableSet for EnumerableSet.Bytes32Set;
@@ -30,6 +30,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         address currentLegalDocument;
         address productIndication;
         bytes32 indicationId;
+        OfferingStatus status;
     }
 
     struct TradeRequest {
@@ -58,6 +59,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
 
     event OperatorSet(address indexed operator, bool allowed);
     event OfferingPublished(bytes32 indexed definitionId, uint256 indexed version, address indexed legalDocument);
+    event OfferingStatusChanged(bytes32 indexed definitionId, uint256 indexed version, OfferingStatus status);
     event OfferingParticipantSet(bytes32 indexed definitionId, uint256 indexed version, address indexed party, bool allowed);
     event ProductIndicationAssigned(bytes32 indexed productDefinitionId, uint256 indexed version, address indexed productIndication, bytes32 indicationId);
     event ProductIndicationCleared(bytes32 indexed productDefinitionId, uint256 indexed version);
@@ -78,6 +80,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     error MismatchedRequest(bytes32 tradeRequestId);
     error RequestCounterpartyMismatch(bytes32 tradeRequestId, address requester, address deploymentCounterparty);
     error UnknownOffering(bytes32 definitionId, uint256 version);
+    error InvalidOfferingStatusTransition(OfferingStatus from, OfferingStatus to);
     error InvalidProductIndication(address productIndication, bytes32 indicationId);
     error InvalidIndicationStatus(address productIndication, IProductIndication.IndicationStatus status);
     error UnsupportedIndicationCategory(address productIndication, bytes32 indicationCategory);
@@ -98,7 +101,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         _;
     }
 
-    /// @notice Authorize an application to manage this participant's indications, requests and issuance.
+    /// @notice Authorize an application to manage this participant's indications, requests and product creation.
     function setOperator(address operator, bool allowed) external onlyParticipant {
         isOperator[operator] = allowed;
         emit OperatorSet(operator, allowed);
@@ -110,10 +113,34 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         _requireActiveParticipant(participant, definitionId);
         ProductLib.finalizedLegalDocumentationHash(legalDocument);
         ProductOffering storage offering = offerings[definitionId][version];
-        if (offering.currentLegalDocument == address(0)) offeringRevisions.push(OfferingRevision(definitionId, version));
+        if (offering.status == OfferingStatus.Unknown) {
+            offeringRevisions.push(OfferingRevision(definitionId, version));
+            offering.status = OfferingStatus.Active;
+            emit OfferingStatusChanged(definitionId, version, OfferingStatus.Active);
+        } else if (offering.status == OfferingStatus.Retired) {
+            revert OfferingNotActive(definitionId, version, offering.status);
+        }
         if (offering.currentLegalDocument == legalDocument) return;
         offering.currentLegalDocument = legalDocument;
         emit OfferingPublished(definitionId, version, legalDocument);
+    }
+
+    /// @notice Suspend or resume new business, or permanently retire this offering.
+    /// @dev Retirement expires outstanding requests without iterating over them.
+    function setOfferingStatus(bytes32 definitionId, uint256 version, OfferingStatus newStatus) external onlyParticipant {
+        ProductOffering storage offering = offerings[definitionId][version];
+        OfferingStatus oldStatus = offering.status;
+        if (oldStatus == OfferingStatus.Unknown) revert UnknownOffering(definitionId, version);
+        if (oldStatus == newStatus) return;
+        if (oldStatus == OfferingStatus.Retired || newStatus == OfferingStatus.Unknown) {
+            revert InvalidOfferingStatusTransition(oldStatus, newStatus);
+        }
+        if (newStatus == OfferingStatus.Active) {
+            _requireActiveDefinition(definitionId, version);
+            _requireActiveParticipant(participant, definitionId);
+        }
+        offering.status = newStatus;
+        emit OfferingStatusChanged(definitionId, version, newStatus);
     }
 
     /// @notice Enumerate published revisions using offeringRevisions(index), including historical revisions.
@@ -123,7 +150,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
 
     /// @notice Authorize or remove a counterparty for this revision, independently of other offerings.
     function setOfferingParticipant(bytes32 definitionId, uint256 version, address party, bool allowed) external onlyParticipant {
-        _requireOffering(definitionId, version);
+        _requireOpenOffering(definitionId, version);
         EnumerableSet.AddressSet storage whitelist = _whitelists[definitionId][version];
         if (allowed) {
             _requireActiveParticipant(party, definitionId);
@@ -150,7 +177,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     {
         _requireActiveDefinition(definitionId, expectedVersion);
         _requireActiveParticipant(participant, definitionId);
-        _requireOffering(definitionId, expectedVersion);
+        _requireOpenOffering(definitionId, expectedVersion);
         if (indicationId == bytes32(0) || !productIndication.supportsInterface(type(IProductIndication).interfaceId)) {
             revert InvalidProductIndication(productIndication, indicationId);
         }
@@ -211,7 +238,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         if (requester == participant) revert SelfRequest();
         _requireActiveDefinition(productDefinitionId, expectedVersion);
         _requireActiveParticipant(participant, productDefinitionId);
-        _requireOffering(productDefinitionId, expectedVersion);
+        _requireActiveOffering(productDefinitionId, expectedVersion);
         _requireOfferingCounterparty(productDefinitionId, expectedVersion, requester);
 
         tradeRequestId = keccak256(abi.encode(block.chainid, address(this), ++_nonce));
@@ -247,7 +274,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
 
     /// @notice Create a product for one or more requests of the same definition revision.
     /// @dev A bilateral factory identifies the deployment counterparty. Every request must come from that participant.
-    function issueProductForRequests(
+    function createProductForRequests(
         bytes32[] calldata tradeRequestIds, bytes calldata productPayload
     ) external onlyTrader nonReentrant returns (address product) {
         if (tradeRequestIds.length == 0) revert NoTradeRequests();
@@ -272,7 +299,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
             _requireOfferingCounterparty(definitionId, version, request.requester);
             _close(id, request, TradeRequestStatus.Fulfilled);
         }
-        product = productRegistry.issueProduct(definitionId, version, productPayload);
+        product = productRegistry.createProduct(definitionId, version, productPayload);
         for (uint256 i; i < tradeRequestIds.length; ++i) {
             bytes32 id = tradeRequestIds[i];
             _requests[id].product = product;
@@ -281,16 +308,16 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     }
 
     /// @notice Create a new product directly, without preceding requests.
-    function issueProduct(
+    function createProduct(
         bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external onlyTrader nonReentrant returns (address product) {
         _requireActiveDefinition(productDefinitionId, expectedVersion);
-        _requireOffering(productDefinitionId, expectedVersion);
-        return productRegistry.issueProduct(productDefinitionId, expectedVersion, productPayload);
+        _requireActiveOffering(productDefinitionId, expectedVersion);
+        return productRegistry.createProduct(productDefinitionId, expectedVersion, productPayload);
     }
 
-    /// @notice Returns the original request, its effective status, and any product issued in response.
-    /// @dev Open requests expire on retirement or a new definition version. Their original payload remains readable.
+    /// @notice Returns the original request, its effective status, and any product created in response.
+    /// @dev Open requests expire when the offering or definition retires, or the definition version changes. Their original payload remains readable.
     function tradeRequestState(bytes32 tradeRequestId) external view returns (TradeRequest memory state) {
         TradeRequest storage request = _requests[tradeRequestId];
         if (request.status == TradeRequestStatus.Unknown) revert UnknownTradeRequest(tradeRequestId);
@@ -301,7 +328,7 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
     /// @notice Active request ids for this recipient and the current definition revision.
     function getActiveTradeRequests(bytes32 productDefinitionId) external view returns (bytes32[] memory) {
         IProductDefinitionRegistry.ProductDefinitionState memory definition = productRegistry.productDefinitionState(productDefinitionId);
-        if (!_isFulfillable(definition.status)) return new bytes32[](0);
+        if (!_isFulfillable(definition)) return new bytes32[](0);
         return _activeRequests[productDefinitionId][definition.version].values();
     }
 
@@ -323,8 +350,16 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         if (!participantRegistry.isActiveProgram(program, address(productRegistry))) revert UnknownProgram(program);
     }
 
-    function _requireOffering(bytes32 definitionId, uint256 version) private view {
-        if (offerings[definitionId][version].currentLegalDocument == address(0)) revert UnknownOffering(definitionId, version);
+    /// @dev A pause still allows maintenance of the whitelist, document and indication.
+    function _requireOpenOffering(bytes32 definitionId, uint256 version) private view returns (OfferingStatus status) {
+        status = offerings[definitionId][version].status;
+        if (status == OfferingStatus.Unknown) revert UnknownOffering(definitionId, version);
+        if (status == OfferingStatus.Retired) revert OfferingNotActive(definitionId, version, status);
+    }
+
+    function _requireActiveOffering(bytes32 definitionId, uint256 version) private view {
+        OfferingStatus status = _requireOpenOffering(definitionId, version);
+        if (status != OfferingStatus.Active) revert OfferingNotActive(definitionId, version, status);
     }
 
     function _requireOfferingCounterparty(bytes32 definitionId, uint256 version, address party) private view {
@@ -347,15 +382,17 @@ contract TradeableProductProgram is ReentrancyGuard, IProductOffering {
         if (definition.version != expectedVersion) revert WrongDefinitionVersion(expectedVersion, definition.version);
     }
 
-    function _isFulfillable(IProductDefinitionRegistry.ProductDefinitionStatus status) private pure returns (bool) {
-        return status == IProductDefinitionRegistry.ProductDefinitionStatus.Active
-            || status == IProductDefinitionRegistry.ProductDefinitionStatus.Suspended;
+    function _isFulfillable(IProductDefinitionRegistry.ProductDefinitionState memory definition) private view returns (bool) {
+        OfferingStatus status = offerings[definition.productDefinitionId][definition.version].status;
+        return (status == OfferingStatus.Active || status == OfferingStatus.Suspended)
+            && (definition.status == IProductDefinitionRegistry.ProductDefinitionStatus.Active
+                || definition.status == IProductDefinitionRegistry.ProductDefinitionStatus.Suspended);
     }
 
     function _status(TradeRequest storage request) private view returns (TradeRequestStatus) {
         if (request.status != TradeRequestStatus.Active) return request.status;
         IProductDefinitionRegistry.ProductDefinitionState memory definition = productRegistry.productDefinitionState(request.productDefinitionId);
-        if (definition.version != request.productDefinitionVersion || !_isFulfillable(definition.status)) {
+        if (definition.version != request.productDefinitionVersion || !_isFulfillable(definition)) {
             return TradeRequestStatus.Expired;
         }
         return TradeRequestStatus.Active;

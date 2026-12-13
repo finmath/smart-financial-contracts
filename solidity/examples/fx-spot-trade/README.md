@@ -954,12 +954,13 @@ directions, lifecycle snapshots, text escaping and the embedded stylesheet diges
 The framework offers the same bilateral FX lifecycle through
 `FxSpotTradeProductFactory`. The catalog administrator publishes the factory and
 its FX XML terms resource. An offering participant selects a separate legal
-resource and whitelists the counterparty. Its program issues the reusable
+resource and whitelists the counterparty. Its program creates the reusable
 instance directly or fulfils a request made by the counterparty. The framework
 factory registers that instance with its own settlement router.
 
-Either party can initiate the next trade while the definition revision is
-current and active and the counterparty remains eligible. The first successful
+Either party can initiate the next trade if the definition revision is current,
+the definition and offering are active, and the counterparty remains eligible.
+A suspension or retirement still allows confirmation or cancellation of a pending trade. The first successful
 inception pins the reviewed legal resource address and hash for the instance.
 [Framework deployment, payload and agreement](../../framework/contracts/examples/fxSpotTrade/README.md)
 

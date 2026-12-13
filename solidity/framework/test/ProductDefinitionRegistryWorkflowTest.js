@@ -148,7 +148,7 @@ describe("Product definitions and per-party trading", function () {
         expect(await participants.activeProgramsOf(alice.address)).to.have.members([aliceDesk.target, otherProgram.target]);
         expect(await participants.isActiveProgram(second.target, registry.target)).to.equal(false);
         expect(await participants.participantOfProgram(second.target)).to.equal(alice.address);
-        await expect(second.issueProduct(definition, 1, "0x")).to.be.revertedWithCustomError(registry, "UnrecognizedProgram");
+        await expect(second.createProduct(definition, 1, "0x")).to.be.revertedWithCustomError(registry, "UnrecognizedProgram");
         await expect(otherProgram.sendTradeRequest(bobDesk.target, definition, 1, "0x"))
             .to.be.revertedWithCustomError(otherProgram, "UnknownProgram").withArgs(bobDesk.target);
         await participants.connect(alice).setProgramActive(second.target, true);
@@ -218,21 +218,21 @@ describe("Product definitions and per-party trading", function () {
         expect((await bobDesk.tradeRequestState(id)).status).to.equal(REQUEST.withdrawn);
 
         await bobDesk.setOperator(carol.address, true);
-        const issuance = await bobDesk.connect(carol).issueProduct(definition, 1n, "0x");
-        const issued = await eventArgs(issuance, registry, "ProductIssued");
-        const product = await ethers.getContractAt("ProductXmlNoteMock", issued.product);
+        const creation = await bobDesk.connect(carol).createProduct(definition, 1n, "0x");
+        const created = await eventArgs(creation, registry, "ProductCreated");
+        const product = await ethers.getContractAt("ProductXmlNoteMock", created.product);
         expect(await product.productProvider()).to.equal(bob.address);
     });
 
-    it("expires requests when their definition is revised or retired and pins direct issuance to its version", async function () {
+    it("expires requests when their definition is revised or retired and pins direct creation to its version", async function () {
         const definition = await publishBilateral("Changing definition");
         const first = await request(bobDesk, alice, definition);
         await registry.updateProductDefinition(definition, components());
         expect((await bobDesk.tradeRequestState(first)).status).to.equal(REQUEST.expired);
         expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([]);
-        await expect(bobDesk.issueProductForRequests([first], "0x"))
+        await expect(bobDesk.createProductForRequests([first], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "InvalidTradeRequestStatus").withArgs(first, REQUEST.expired);
-        await expect(bobDesk.issueProduct(definition, 1n, "0x"))
+        await expect(bobDesk.createProduct(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(bobDesk, "WrongDefinitionVersion").withArgs(1n, 2n);
         await expect(bobDesk.connect(alice).createTradeRequest(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(bobDesk, "WrongDefinitionVersion").withArgs(1n, 2n);
@@ -243,7 +243,7 @@ describe("Product definitions and per-party trading", function () {
         await registry.setProductDefinitionStatus(definition, RETIRED);
         expect((await bobDesk.tradeRequestState(second)).status).to.equal(REQUEST.expired);
         expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([]);
-        await expect(bobDesk.issueProductForRequests([second], "0x"))
+        await expect(bobDesk.createProductForRequests([second], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "InvalidTradeRequestStatus").withArgs(second, REQUEST.expired);
         await expect(bobDesk.tradeRequestState(ZeroHash))
             .to.be.revertedWithCustomError(bobDesk, "UnknownTradeRequest");
@@ -281,7 +281,7 @@ describe("Product definitions and per-party trading", function () {
         expect(await bobDesk.offeringRevisions(0)).to.deep.equal([definition, 1n]);
         expect(await bobDesk.offeringParticipants(definition, 1)).to.deep.equal([alice.address]);
         await bobDesk.setOfferingParticipant(definition, 1, alice.address, false);
-        await expect(bobDesk.issueProductForRequests([first], "0x"))
+        await expect(bobDesk.createProductForRequests([first], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "ParticipantNotEligible").withArgs(alice.address, definition);
         expect((await bobDesk.tradeRequestState(first)).status).to.equal(REQUEST.active);
 
@@ -292,13 +292,106 @@ describe("Product definitions and per-party trading", function () {
         expect(await bobDesk.offeringParticipants(definition, 2)).to.deep.equal([alice.address]);
     });
 
-    it("rechecks both participants at request and issuance time while preserving withdrawal", async function () {
+    it("reserves offering status changes for the program owner and rejects Unknown as a target", async function () {
+        const definition = await publish("Local availability");
+        expect((await bobDesk.offerings(definition, 1)).status).to.equal(0n);
+        await expect(bobDesk.setOfferingStatus(definition, 1, ACTIVE))
+            .to.be.revertedWithCustomError(bobDesk, "UnknownOffering").withArgs(definition, 1);
+        await expect(bobDesk.setOffering(definition, 1, documentation.target))
+            .to.emit(bobDesk, "OfferingStatusChanged").withArgs(definition, 1, ACTIVE);
+        expect((await bobDesk.offerings(definition, 1)).status).to.equal(ACTIVE);
+        await bobDesk.setOperator(carol.address, true);
+        await expect(bobDesk.connect(carol).setOfferingStatus(definition, 1, SUSPENDED))
+            .to.be.revertedWithCustomError(bobDesk, "NotParticipant").withArgs(carol.address);
+        await expect(bobDesk.setOfferingStatus(definition, 1, 0))
+            .to.be.revertedWithCustomError(bobDesk, "InvalidOfferingStatusTransition").withArgs(ACTIVE, 0);
+        await expect(bobDesk.setOfferingStatus(definition, 1, ACTIVE)).not.to.emit(bobDesk, "OfferingStatusChanged");
+    });
+
+    it("suspends one offering while preserving permissions, other offerings and pending requests", async function () {
+        const definition = await publishBilateral("Retail");
+        const other = await publishBilateral("Wholesale");
+        const pending = await request(bobDesk, alice, definition);
+        await expect(bobDesk.setOfferingStatus(definition, 1, SUSPENDED))
+            .to.emit(bobDesk, "OfferingStatusChanged").withArgs(definition, 1, SUSPENDED);
+        const changed = await resource(keccak256(toUtf8Bytes("legal")), "text/plain", "Updated during suspension");
+        await bobDesk.setOffering(definition, 1, changed.target);
+        expect((await bobDesk.offerings(definition, 1)).status).to.equal(SUSPENDED);
+        expect(await bobDesk.isEligibleCounterparty(definition, 1, alice.address)).to.equal(true);
+        await expect(bobDesk.connect(alice).createTradeRequest(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, SUSPENDED);
+        await expect(bobDesk.createProduct(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, SUSPENDED);
+        await request(aliceDesk, bob, definition);
+        await request(bobDesk, alice, other);
+
+        expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([pending]);
+        await bobDesk.setOfferingParticipant(definition, 1, alice.address, false);
+        await expect(bobDesk.createProductForRequests([pending], "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "ParticipantNotEligible").withArgs(alice.address, definition);
+        await bobDesk.setOfferingParticipant(definition, 1, alice.address, true);
+        await bobDesk.createProductForRequests([pending], "0x");
+        expect((await bobDesk.tradeRequestState(pending)).status).to.equal(REQUEST.fulfilled);
+
+        await expect(bobDesk.setOfferingStatus(definition, 1, ACTIVE))
+            .to.emit(bobDesk, "OfferingStatusChanged").withArgs(definition, 1, ACTIVE);
+        await request(bobDesk, alice, definition);
+        await expect(bobDesk.createProduct(definition, 1, "0x")).to.emit(registry, "ProductCreated");
+    });
+
+    it("keeps local and catalog pauses independent when handling outstanding requests", async function () {
+        const definition = await publishBilateral("Overlapping pauses");
+        const pending = await request(bobDesk, alice, definition);
+        await bobDesk.setOfferingStatus(definition, 1, SUSPENDED);
+        await registry.setProductDefinitionStatus(definition, SUSPENDED);
+        await expect(bobDesk.setOfferingStatus(definition, 1, ACTIVE))
+            .to.be.revertedWithCustomError(registry, "ProductDefinitionNotActive").withArgs(definition, SUSPENDED);
+        await expect(bobDesk.createProductForRequests([pending], "0x")).to.emit(registry, "ProductCreated");
+        await registry.setProductDefinitionStatus(definition, ACTIVE);
+        await expect(bobDesk.createProduct(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, SUSPENDED);
+    });
+
+    it("retires an offering permanently, expires open requests and leaves the next revision independent", async function () {
+        const definition = await publishBilateral("Retiring offering");
+        const filled = await request(bobDesk, alice, definition);
+        await bobDesk.createProductForRequests([filled], "0x");
+        const pending = await request(bobDesk, alice, definition, 1n, "0x1234");
+        await bobDesk.setOfferingStatus(definition, 1, SUSPENDED);
+        await expect(bobDesk.setOfferingStatus(definition, 1, RETIRED))
+            .to.emit(bobDesk, "OfferingStatusChanged").withArgs(definition, 1, RETIRED);
+        expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([]);
+        expect((await bobDesk.tradeRequestState(filled)).status).to.equal(REQUEST.fulfilled);
+        const expired = await bobDesk.tradeRequestState(pending);
+        expect(expired.status).to.equal(REQUEST.expired);
+        expect(expired.productPayload).to.equal("0x1234");
+        await expect(bobDesk.createProductForRequests([pending], "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "InvalidTradeRequestStatus").withArgs(pending, REQUEST.expired);
+        await expect(bobDesk.connect(alice).createTradeRequest(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, RETIRED);
+        await expect(bobDesk.createProduct(definition, 1, "0x"))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, RETIRED);
+        await expect(bobDesk.setOffering(definition, 1, documentation.target))
+            .to.be.revertedWithCustomError(bobDesk, "OfferingNotActive").withArgs(definition, 1, RETIRED);
+        for (const status of [ACTIVE, SUSPENDED]) {
+            await expect(bobDesk.setOfferingStatus(definition, 1, status))
+                .to.be.revertedWithCustomError(bobDesk, "InvalidOfferingStatusTransition").withArgs(RETIRED, status);
+        }
+
+        await registry.updateProductDefinition(definition, components());
+        await offer(bobDesk, definition, alice, 2n);
+        await request(bobDesk, alice, definition, 2n);
+        expect((await bobDesk.offerings(definition, 1)).status).to.equal(RETIRED);
+        expect((await bobDesk.offerings(definition, 2)).status).to.equal(ACTIVE);
+    });
+
+    it("rechecks both participants at request and creation time while preserving withdrawal", async function () {
         const definition = await publishBilateral("Current eligibility");
         const first = await request(bobDesk, alice, definition);
         await participants.setParticipantStatus(alice.address, PARTICIPANT.suspended);
         await expect(bobDesk.connect(alice).createTradeRequest(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(bobDesk, "ParticipantNotEligible").withArgs(alice.address, definition);
-        await expect(bobDesk.issueProductForRequests([first], "0x"))
+        await expect(bobDesk.createProductForRequests([first], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "ParticipantNotEligible").withArgs(alice.address, definition);
         expect((await bobDesk.tradeRequestState(first)).status).to.equal(REQUEST.active);
         await bobDesk.connect(alice).withdrawTradeRequest(first);
@@ -308,9 +401,9 @@ describe("Product definitions and per-party trading", function () {
         await participants.setParticipantStatus(bob.address, PARTICIPANT.revoked);
         await expect(bobDesk.connect(alice).createTradeRequest(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(bobDesk, "ParticipantNotEligible").withArgs(bob.address, definition);
-        await expect(bobDesk.issueProductForRequests([second], "0x"))
+        await expect(bobDesk.createProductForRequests([second], "0x"))
             .to.be.revertedWithCustomError(registry, "ParticipantNotEligible").withArgs(bob.address, definition);
-        await expect(bobDesk.issueProduct(definition, 1n, "0x"))
+        await expect(bobDesk.createProduct(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(registry, "ParticipantNotEligible").withArgs(bob.address, definition);
         expect((await bobDesk.tradeRequestState(second)).product).to.equal(ZeroAddress);
     });
@@ -321,62 +414,63 @@ describe("Product definitions and per-party trading", function () {
         await registry.setProductDefinitionStatus(definition, SUSPENDED);
         await expect(bobDesk.connect(alice).createTradeRequest(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(registry, "ProductDefinitionNotActive").withArgs(definition, SUSPENDED);
-        await expect(bobDesk.issueProduct(definition, 1n, "0x"))
+        await expect(bobDesk.createProduct(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(registry, "ProductDefinitionNotActive").withArgs(definition, SUSPENDED);
         await participants.setParticipantStatus(bob.address, PARTICIPANT.suspended);
-        await expect(bobDesk.issueProductForRequests([first], "0x"))
+        await expect(bobDesk.createProductForRequests([first], "0x"))
             .to.be.revertedWithCustomError(registry, "ParticipantNotEligible").withArgs(bob.address, definition);
         expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([first]);
         await participants.setParticipantStatus(bob.address, PARTICIPANT.active);
-        await bobDesk.issueProductForRequests([first], "0x");
+        await bobDesk.createProductForRequests([first], "0x");
         expect((await bobDesk.tradeRequestState(first)).status).to.equal(REQUEST.fulfilled);
     });
 
-    it("issues through the anchored factory for the responding party and consumes each request once", async function () {
-        const definition = await publishBilateral("Issued offering");
+    it("creates a product through the anchored factory for the responding party and consumes each request once", async function () {
+        const definition = await publishBilateral("Active offering");
         await onboard(carol);
         await bobDesk.setOfferingParticipant(definition, 1, carol.address, true);
         const first = await request(bobDesk, alice, definition, 1n, "0x1234");
         const second = await request(bobDesk, carol, definition, 1n, "0xab");
         expect(await registry.isRegisteredProduct(factory.target)).to.equal(false);
-        await expect(registry.issueProduct(definition, 1n, "0x"))
+        await expect(registry.createProduct(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(registry, "UnrecognizedProgram").withArgs(owner.address);
-        await expect(registry.connect(bob).issueProduct(definition, 1n, "0x"))
+        await expect(registry.connect(bob).createProduct(definition, 1n, "0x"))
             .to.be.revertedWithCustomError(registry, "UnrecognizedProgram").withArgs(bob.address);
-        await expect(bobDesk.connect(alice).issueProductForRequests([first], "0x"))
+        await expect(bobDesk.connect(alice).createProductForRequests([first], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "NotParticipant").withArgs(alice.address);
-        await expect(bobDesk.issueProductForRequests([first, first], "0x"))
+        await expect(bobDesk.createProductForRequests([first, first], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "InvalidTradeRequestStatus").withArgs(first, REQUEST.fulfilled);
         const otherDefinition = await publishBilateral("Independent offering");
         const otherRequest = await request(bobDesk, alice, otherDefinition);
-        await expect(bobDesk.issueProductForRequests([first, otherRequest], "0x"))
+        await expect(bobDesk.createProductForRequests([first, otherRequest], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "MismatchedRequest").withArgs(otherRequest);
         expect((await bobDesk.tradeRequestState(first)).status).to.equal(REQUEST.active);
         expect((await bobDesk.tradeRequestState(otherRequest)).status).to.equal(REQUEST.active);
 
-        const issuance = await bobDesk.issueProductForRequests([first, second], "0x5678");
-        const issued = await eventArgs(issuance, registry, "ProductIssued");
-        const product = await ethers.getContractAt("ProductXmlNoteMock", issued.product);
+        const creation = await bobDesk.createProductForRequests([first, second], "0x5678");
+        const created = await eventArgs(creation, registry, "ProductCreated");
+        const product = await ethers.getContractAt("ProductXmlNoteMock", created.product);
         expect(await registry.isRegisteredProduct(product.target)).to.equal(true);
         expect(await factory.isFactoryDeployedProduct(product.target)).to.equal(true);
         expect(await product.productRegistry()).to.equal(registry.target);
         expect(await product.productFactory()).to.equal(factory.target);
         expect(await product.productProvider()).to.equal(bob.address);
+        expect(await product.originatingProgram()).to.equal(bobDesk.target);
         expect(await product.productDefinitionId()).to.equal(definition);
         expect(await product.productDefinitionVersion()).to.equal(1n);
         expect(await product.productTermsTemplate()).to.equal(terms.target);
-        const issuedXml = await product.stateXmlTemplate();
-        expect(issuedXml).to.contain(await terms.web3Url());
-        expect(issuedXml).not.to.contain("<LegalDocumentation");
+        const createdXml = await product.stateXmlTemplate();
+        expect(createdXml).to.contain(await terms.web3Url());
+        expect(createdXml).not.to.contain("<LegalDocumentation");
         expect(await bobDesk.getActiveTradeRequests(definition)).to.deep.equal([]);
         for (const id of [first, second]) {
             const record = await bobDesk.tradeRequestState(id);
             expect(record.status).to.equal(REQUEST.fulfilled);
             expect(record.product).to.equal(product.target);
         }
-        await expect(bobDesk.issueProductForRequests([first], "0x"))
+        await expect(bobDesk.createProductForRequests([first], "0x"))
             .to.be.revertedWithCustomError(bobDesk, "InvalidTradeRequestStatus").withArgs(first, REQUEST.fulfilled);
-        const direct = await eventArgs(await aliceDesk.issueProduct(definition, 1n, "0x"), registry, "ProductIssued");
+        const direct = await eventArgs(await aliceDesk.createProduct(definition, 1n, "0x"), registry, "ProductCreated");
         expect(direct.product).not.to.equal(product.target);
         expect(await registry.isRegisteredProduct(direct.product)).to.equal(true);
         const directProduct = await ethers.getContractAt("ProductXmlNoteMock", direct.product);

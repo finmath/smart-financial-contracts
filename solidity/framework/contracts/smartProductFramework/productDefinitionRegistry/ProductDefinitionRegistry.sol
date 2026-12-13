@@ -18,7 +18,7 @@ import {CommonDeploymentParams, ProductDeploymentParams} from "../productFactori
 
 /**
  * @title ProductDefinitionRegistry
- * @notice Registry for versioned product definitions and product issuance.
+ * @notice Registry for versioned product definitions and product creation.
  *
  * @dev Each product definition anchors the exact factory and finalized product
  *      terms template used for deployment. The registry validates the anchored
@@ -73,7 +73,7 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     /// @notice The caller must be the current owner of the participant registry.
     error UnauthorizedRegistryOwner(address caller);
 
-    /// @notice Issuance is restricted to active programs registered for this catalog.
+    /// @notice Product creation is restricted to active programs registered for this catalog.
     error UnrecognizedProgram(address caller);
 
     /// @notice The caller selected a different revision of the definition.
@@ -93,8 +93,8 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     /// @notice Emitted when a rendered product-definition state part changes.
     event StatePartUpdated(address indexed sender, address indexed stateContract, uint256 indexed partId, uint256 partVersion);
 
-    /// @notice Emitted when a product is issued.
-    event ProductIssued(bytes32 indexed productDefinitionId, uint256 productDefinitionVersion, address indexed product);
+    /// @notice Emitted when a product has been created and registered.
+    event ProductCreated(bytes32 indexed productDefinitionId, uint256 productDefinitionVersion, address indexed product);
 
     // ------------------------------ Storage ------------------------------ */
 
@@ -121,7 +121,7 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     /// @notice Every definition in first-publication order. Entries are never removed.
     EnumerableSet.Bytes32Set private _productDefinitionIds;
 
-    /// @notice Verifies a product is issued by this registry.
+    /// @notice Verifies a product is registered by this registry.
     mapping(address => bool) private _isRegisteredProduct;
 
     // ------------------------------ Administration ------------------------------ */
@@ -241,7 +241,7 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         return _productDefinitionsById[productDefinitionId].status;
     }
 
-    // ------------------------------ Product Issuance ------------------------------ */
+    // ------------------------------ Product Creation ------------------------------ */
 
     /// @inheritdoc IProductDefinitionRegistry
     function isRegisteredProduct(address product) external view override returns (bool) {
@@ -249,7 +249,7 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
     }
 
     /// @inheritdoc IProductDefinitionRegistry
-    function issueProduct(
+    function createProduct(
         bytes32 productDefinitionId, uint256 expectedVersion, bytes calldata productPayload
     ) external override nonReentrant returns (address product) {
         IParticipantRegistry directory = IParticipantRegistry(participantRegistryAddress);
@@ -268,7 +268,7 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         product = factory.deployProduct(ProductDeploymentParams({
             common: CommonDeploymentParams({
                 productRegistry: address(this),
-                issuingProgram: msg.sender,
+                originatingProgram: msg.sender,
                 productProvider: provider,
                 productDefinitionId: productDefinitionId,
                 productDefinitionVersion: expectedVersion,
@@ -278,7 +278,7 @@ contract ProductDefinitionRegistry is IProductDefinitionRegistry, IXMLRepresenta
         }));
         _validateProductDeployment(product, factory);
         _isRegisteredProduct[product] = true;
-        emit ProductIssued(productDefinitionId, expectedVersion, product);
+        emit ProductCreated(productDefinitionId, expectedVersion, product);
     }
 
     // ------------------------------ XML View ------------------------------ */

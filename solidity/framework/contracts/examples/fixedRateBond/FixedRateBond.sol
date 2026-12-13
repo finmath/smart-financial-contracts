@@ -217,7 +217,7 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
         if (modules.paymentContract.code.length == 0) revert InvalidSettlementContract(modules.paymentContract);
         address registry = IProductDefinitionRegistry(common.productRegistry).participantRegistryAddress();
         if (registry == address(0)) revert ZeroAddress("participantRegistry");
-        if (!IProductOffering(common.issuingProgram).isEligibleCounterparty(common.productDefinitionId, common.productDefinitionVersion, p.buyer)) {
+        if (!IProductOffering(common.originatingProgram).isEligibleCounterparty(common.productDefinitionId, common.productDefinitionVersion, p.buyer)) {
             revert BuyerNotEligible(p.buyer);
         }
         FixedRateBondSpec.validate(payload, block.timestamp);
@@ -282,17 +282,20 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
         }
         _requireTradeAuthorization(issuer);
         _requireTradeEconomics(inceptor, counterparty, position, paymentAmount);
-        IProductOffering program = IProductOffering(issuingProgram);
+        IProductOffering program = IProductOffering(originatingProgram);
         if (!program.isEligibleCounterparty(productDefinitionId, productDefinitionVersion, buyer)) {
             revert BuyerNotEligible(buyer);
         }
         (address documentation, bytes32 supplied) = ProductLib.decodeOfferData(tradeData);
+        // Suspension lets a pending bond sale complete. Retirement prevents a fresh offer.
+        (address current,,, IProductOffering.OfferingStatus status) =
+            program.offerings(productDefinitionId, productDefinitionVersion);
+        if (status != IProductOffering.OfferingStatus.Active && status != IProductOffering.OfferingStatus.Suspended) {
+            revert IProductOffering.OfferingNotActive(productDefinitionId, productDefinitionVersion, status);
+        }
         bool firstOffer = legalDocumentation == address(0);
         _bindLegalDocumentation(documentation);
-        if (firstOffer) {
-            (address current,,) = program.offerings(productDefinitionId, productDefinitionVersion);
-            if (documentation != current) revert UnexpectedLegalDocumentation(current, documentation);
-        }
+        if (firstOffer && documentation != current) revert UnexpectedLegalDocumentation(current, documentation);
         agreedTermsHash = keccak256(abi.encode(economicTermsHash, legalDocumentationHash, assetToken, paymentContract));
         if (supplied != agreedTermsHash) revert TermsMismatch(agreedTermsHash, supplied);
 

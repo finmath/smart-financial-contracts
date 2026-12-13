@@ -4,7 +4,7 @@
 
 [Framework UML diagram](smart-product-framework.png) · [PlantUML source](smart-product-framework.puml)
 
-- `ProductTermsIndications` bleibt ein Info-Service für unverbindliche Konditionen. Ein Klick auf eine Indikation kann das Anfrageformular in der GUI vorbelegen.
+- `ProductTermsIndications` continues to provide non-binding terms. Clicking an indication in the UI can prefill the trade request form.
 - **RENAME** `CurveIndications` → `ProductTermsIndications`.
 - **RENAME** `Client` → `Participant`. A participant can offer products or request a trade. In FX, either party can initiate.
 - A `Program` groups a participant’s offerings. Each `ProductOffering` refers to one product definition revision.
@@ -24,6 +24,7 @@ For each participant
 
 A published program has
 
+- an independent [offering status](../README.md#offering-lifecycle) per definition revision. Only the program controller can suspend, resume or retire an offering.
 - a whitelist of participants per offering. The `ParticipantRegistry` supplies active status. The program checks eligibility for the offering at request and fulfillment.
 - a list of offered product definitions from the shared `ProductDefinitionRegistry`
 - a reference to the current legal `TextResource` per offering. The same bond definition can be offered with updated documents. Each bond pins the address and hash at its first successful offer.
@@ -31,7 +32,7 @@ A published program has
 
 Participants can browse programs, terms and indications. An active, whitelisted participant can request a trade with no program or offering of its own.
 
-Requests are non-binding. A program can group several requests for the same definition revision into one issuance. For FX, all must come from the counterparty named in that issuance.
+Requests are non-binding. A program can call `createProductForRequests` to fulfill several requests for the same definition revision with one product. For FX, all requests must come from the counterparty named in the deployment payload.
 
 **ProductDefinitionRegistry**
 
@@ -41,7 +42,7 @@ Requests are non-binding. A program can group several requests for the same defi
 
 - deploys a tradable product, e.g.
   - a fixed-rate bond
-  - an [FX spot trade](../contracts/examples/fxSpotTrade/README.md). One program issues a reusable instance for two parties. Either can initiate each exchange and the other confirms.
+  - an [FX spot trade](../contracts/examples/fxSpotTrade/README.md). One program creates a reusable instance for two parties. Either can initiate each exchange and the other confirms.
 
 ## Suggested amendments
 

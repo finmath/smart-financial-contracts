@@ -12,7 +12,7 @@ import {CommonDeploymentParams} from "../productFactories/ProductDeploymentTypes
  * @notice Base contract for deployed products with immutable deployment state
  *         and XML rendering helpers.
  *
- * @dev The deployment context contains no counterparty: products may be issued
+ * @dev The common deployment context omits the counterparty. Products can be created
  *      with or without preceding trade requests.
  *
  * @dev This base fixes the XML envelope for every deployed product. Concrete
@@ -34,7 +34,7 @@ abstract contract AbstractProduct is IProduct, IXMLRepresentableState {
     /// @inheritdoc IProduct
     address public immutable override productRegistry;
     /// @inheritdoc IProduct
-    address public immutable override issuingProgram;
+    address public immutable override originatingProgram;
     /// @inheritdoc IProduct
     address public immutable override productProvider;
     /// @inheritdoc IProduct
@@ -80,7 +80,7 @@ abstract contract AbstractProduct is IProduct, IXMLRepresentableState {
 
         productFactory = msg.sender;
         productRegistry = common.productRegistry;
-        issuingProgram = common.issuingProgram;
+        originatingProgram = common.originatingProgram;
         productProvider = common.productProvider;
         productDefinitionId = common.productDefinitionId;
         productDefinitionVersion = common.productDefinitionVersion;
