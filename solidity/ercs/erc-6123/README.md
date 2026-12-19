@@ -1,18 +1,17 @@
 # ERC-6123 specification and reference implementation
 
 This package follows the ERC-6123 trade interface in `assets/erc-6123/`
-at ERCs commit [`1cebfad9`](https://github.com/finmath/ERCs/commit/1cebfad9).
+at ERCs commit [`835ae90e`](https://github.com/finmath/ERCs/commit/835ae90e).
 The local derivative references add the operator authorization described below.
 
 The local build uses Node.js 22.13 or newer, Hardhat 2, Solidity 0.8.24 and
 OpenZeppelin 5.0.2. A lockfile fixes the dependency versions. Solidity 0.8.24 is
-required by the included FX reference example; its `ISDCTrade` import is adjusted
-for its directory within this package. Package metadata points to this repository.
+required by the included FX reference example. Package metadata points to this repository.
 
 The FX reference under `contracts/examples/FxSpotTrade/` is synchronized from
 `assets/erc-6123/contracts/examples/FxSpotTrade/` at that commit. It is
 single-use and requires direct participant calls. The maintained
-[FX Spot Trade demo](../../examples/fx-spot-trade/README.md) adds repeated trades,
+[FX Spot Trade demo](../../erc-8100-examples/fx-spot-trade/README.md) adds repeated trades,
 operator approvals, a Foundry lifecycle suite and a renderer walkthrough.
 
 ## Trade interface
@@ -43,7 +42,7 @@ that instance.
 The inceptor's amounts and participant order remain unchanged at confirmation.
 Each termination method takes `(tradeId, requestingParty, terminationPayment,
 terminationTerms)`, with the payment always viewed from the original requesting
-party. Use these interfaces and examples together. Legacy derivatives in `../../derivatives/` retain
+party. Use these interfaces and examples together. Legacy derivatives in `../../smart-derivative-contract/` retain
 their older ABI.
 
 The derivative reference implementations inherit `TradeAuthorizable`. A participant

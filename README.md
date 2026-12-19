@@ -10,15 +10,17 @@ compiler and dependency configurations for each package.
 
 | Component | Location | Build |
 | --- | --- | --- |
-| Smart Product Framework and demo implementations | [`solidity/framework/`](solidity/framework/README.md) | `cd solidity/framework && npm ci && npm test` |
-| Fixed-rate bond with local demo adapters | [`solidity/framework/contracts/examples/fixedRateBond/`](solidity/framework/contracts/examples/fixedRateBond/README.md) | Included in the framework tests |
-| Original ERC-8100 bond and interest-rate-swap demos | [`solidity/examples/erc8100-products/`](solidity/examples/erc8100-products/README.md) | `cd solidity/examples/erc8100-products && npm ci && forge test` |
-| FX Spot Trade demo | [`solidity/examples/fx-spot-trade/`](solidity/examples/fx-spot-trade/README.md) | `cd solidity/examples/fx-spot-trade && forge test` |
+| Smart Product Framework and demo implementations | [`solidity/smart-product-framework/`](solidity/smart-product-framework/README.md) | `cd solidity/smart-product-framework && npm ci && npm test` |
+| Fixed-rate bond with local demo adapters | [`solidity/smart-product-framework/products/fixed-rate-bond/`](solidity/smart-product-framework/products/fixed-rate-bond/README.md) | Included in the framework tests |
+| Original ERC-8100 bond and interest-rate-swap demos | [`solidity/legacy/smart-product-framework/`](solidity/legacy/smart-product-framework/README.md) | `cd solidity/legacy/smart-product-framework && npm ci && forge test` |
+| FX Spot Trade demo | [`solidity/erc-8100-examples/fx-spot-trade/`](solidity/erc-8100-examples/fx-spot-trade/README.md) | `cd solidity/erc-8100-examples/fx-spot-trade && forge test` |
 | Java valuation oracle, derivative models, XML schemas and demos | [`src/`](src/), [`pom.xml`](pom.xml) | Java 17: `mvn clean verify` |
 | Derivative service frontend | [`frontend/`](frontend/) | `cd frontend && npm ci && npm run build` |
-| Derivative contracts | [`solidity/derivatives/`](solidity/derivatives/doc/README.md) | `cd solidity/derivatives && npm ci --ignore-scripts && npm test` |
+| Derivative contracts | [`solidity/smart-derivative-contract/`](solidity/smart-derivative-contract/README.md) | `cd solidity/smart-derivative-contract && npm ci --ignore-scripts && npm test` |
+| Legacy DvP, smart bond, original framework and FX swap | [Legacy guide](solidity/legacy/README.md) | Separate historical builds |
 | ERC-6123 interfaces and reference implementations | [`solidity/ercs/erc-6123/`](solidity/ercs/erc-6123/README.md) | `cd solidity/ercs/erc-6123 && npm ci && npm test` |
-| ERC-7573 reference snapshot | [`solidity/ercs/erc-7573/`](solidity/ercs/erc-7573/) | Reference material |
+| ERC-7573, ERC-8087 and ERC-8100 reference contracts | [ERC index and compatibility notes](solidity/ercs/README.md) | Reference material |
+| Standalone ERC-8100 rendering examples | [Example guide](solidity/erc-8100-examples/README.md) | Solidity 0.8.30 |
 | Existing project documentation | [`src/site/markdown/`](src/site/markdown/index.md) | `mvn site` |
 
 The framework is an independent Node package. It does not change the existing Maven
@@ -33,14 +35,14 @@ The Smart Product Framework and its demo implementations were originally
 distributed through the ERC-8100 repository (`representable-contract-state`).
 The framework provides shared product definitions, a participant registry,
 participant programs with optional offering indications and form schemas,
-XML-representable product state and settlement helpers. See the [framework guide](solidity/framework/README.md) and
+XML-representable product state and settlement helpers. See the [framework guide](solidity/smart-product-framework/README.md) and
 [migration record](docs/migration/smart-financial-contracts.md) for repository layout,
 compatibility and validation.
 
-The [original ERC-8100 product demos](solidity/examples/erc8100-products/README.md)
+The [original ERC-8100 product demos](solidity/legacy/smart-product-framework/README.md)
 provide runnable bond and interest-rate-swap examples with their original framework.
 
-The maintained [fixed-rate bond example](solidity/framework/contracts/examples/fixedRateBond/README.md)
+The maintained [fixed-rate bond example](solidity/smart-product-framework/products/fixed-rate-bond/README.md)
 uses an existing ERC-20 asset and a local cash-settlement adapter. The bond
 calculates the coupon due and `FixedRateBondCouponSettlement` tracks its payment.
 The tests run agreement, asset delivery, coupons
@@ -49,10 +51,10 @@ and redemption with real transfers between participant wallets on an isolated ch
 For secondary-market trades, see the [design note](doc/secondary-market-dvp/coupon-bearing-asset.tex)
 and [sequence diagram](doc/secondary-market-dvp/coupon-bearing-asset.puml) on settling a bond sale while a coupon payment is pending.
 
-Programs can also issue a reusable [bilateral FX spot product](solidity/framework/contracts/examples/fxSpotTrade/README.md).
-Either participant can initiate an exchange. The [standalone FX demo](solidity/examples/fx-spot-trade/README.md) includes
+Programs can also issue a reusable [bilateral FX spot product](solidity/smart-product-framework/products/fx-spot-trade/README.md).
+Either participant can initiate an exchange. The [standalone FX demo](solidity/erc-8100-examples/fx-spot-trade/README.md) includes
 ERC-20 settlement contracts, a factory, local tests and an ERC-8100 lifecycle
-walkthrough. Its existing copy in `representable-contract-state` remains available.
+walkthrough. The [earlier atomic swap](solidity/legacy/fx-atomic-swap/) retains its original interface.
 
 The general ERC-8100 renderer remains available from
 [Representable Contract State](https://gitlab.com/finmath/representable-contract-state).

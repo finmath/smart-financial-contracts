@@ -9,18 +9,23 @@ are preserved with browser redirects and unchanged static assets on finmath.net.
 
 ## Components
 
-- `solidity/framework/contracts/` contains the maintained core framework, ERC-8100 resources
-  and settlement helpers; `solidity/framework/test/` tests these components.
-- `solidity/framework/contracts/examples/fixedRateBond/` adds the maintained bond, its library
+- `solidity/smart-product-framework/base/` contains the maintained core framework, ERC-8100 resources
+  and settlement helpers; `solidity/smart-product-framework/test/` tests these components.
+- `solidity/smart-product-framework/products/fixed-rate-bond/` adds the maintained bond, its library
   and factory with an existing ERC-20 asset and a local payment adapter. It exercises
   delivery, coupon payments and redemption between participant wallets. Its guide
   describes operator trust and the single-attempt coupon limit.
-- `solidity/examples/erc8100-products/` runs the original bond and interest-rate-swap
+- `solidity/smart-product-framework/products/fx-spot-trade/` owns the reusable FX
+  trade, router, XML resources and framework integration. The shared Hardhat build emits artifacts under
+  `artifacts/base/`, `artifacts/products/` and `artifacts/mocks/`.
+- [Standalone ERC-8100 examples](../../solidity/erc-8100-examples/README.md) include
+  rendering templates and the original atomic swap.
+- `solidity/legacy/smart-product-framework/` runs the original bond and interest-rate-swap
   demos with their original framework and isolated dependencies.
-- `solidity/examples/fx-spot-trade/` contains the standalone FX demo and walkthrough.
-- `solidity/origins/` preserves original framework history and license notices.
-- `solidity/derivatives/` contains the derivative contracts and their Hardhat build.
-- `solidity/ercs/` contains public ERC reference snapshots.
+- `solidity/erc-8100-examples/fx-spot-trade/` contains the standalone FX demo and walkthrough.
+- `solidity/legacy/` contains the older prototypes, historical source material and original examples.
+- `solidity/smart-derivative-contract/` contains the derivative contracts and their Hardhat build.
+- `solidity/ercs/` contains [versioned ERC references and compatibility notes](../../solidity/ercs/README.md).
 - The root Maven project, Java packages and frontend retain their paths and
   published artifact identities.
 - The general ERC-8100 renderer remains a separate project and dependency. The demo
@@ -41,6 +46,38 @@ The merged history remains unchanged by the subsequent package moves.
 
 License texts, SPDX identifiers and license notices remain intact.
 
+## Imports and build paths after consolidation
+
+The FX example uses Foundry remappings to import the trade and router from
+`smart-product-framework/products/fx-spot-trade/`. The framework has no build
+dependency on the examples. The FX template generator and the XML and XSLT
+sources now live with the product. Regenerate from the product directory
+with `python3 scripts/generate-xml-template.py`.
+
+The FX trade and demonstration token now import the same
+[IXMLRepresentableState](../../solidity/smart-product-framework/base/erc8100/IRepresentableState.sol)
+declaration. Code that refers to the interface by its fully qualified artifact
+name should use `base/erc8100/IRepresentableState.sol:IXMLRepresentableState`.
+Regenerate artifacts and any path-based library links after moving a checkout.
+Existing deployments keep their original bytecode.
+
+The SDC build and the legacy Hardhat prototypes share one lockfile and compiler
+configuration. Preserve the directory links described in the
+[SDC guide](../../solidity/smart-derivative-contract/README.md). The
+[legacy guide](../../solidity/legacy/README.md) lists the separate Foundry builds
+and the retained historical resources.
+
+## Before publishing the framework
+
+The base and products share a private npm package. Before releasing it, replace
+the local SDC dependency with a published version containing `TradeAuthorizable`
+and `TradeIdGenerator`. Declare all Solidity imports required by consumers,
+including the SDC and DvP packages, as installable dependencies. Review the
+bond's dependency on `demo/DemoAssetLocking.sol` before excluding demo files.
+Limit the package contents to the intended sources, resources, client and
+notices. Install a packed tarball in a clean consumer project and compile both
+products without access to this repository.
+
 ## Build and validation
 
 Use Java 17 for the root Maven project, Node.js 22.13 or newer for the framework
@@ -49,14 +86,14 @@ the standalone demos.
 
 ```sh
 mvn clean verify
-(cd solidity/framework && npm ci && npm test)
-(cd solidity/examples/erc8100-products && npm ci && forge test)
-(cd solidity/examples/fx-spot-trade && forge test)
+(cd solidity/smart-product-framework && npm ci && npm test)
+(cd solidity/legacy/smart-product-framework && npm ci && forge test)
+(cd solidity/erc-8100-examples/fx-spot-trade && forge test)
 (cd frontend && npm ci && npm run build)
-(cd solidity/derivatives && npm ci --ignore-scripts && npm test)
+(cd solidity/smart-derivative-contract && npm ci --ignore-scripts && npm test)
 ```
 
-Validation of the integrated code:
+## Historical validation at the original integration revision
 
 - Core framework and local fixed-rate bond example: 36 Solidity files compiled and
   74 tests passed with normal deployment-size limits enabled. All generated contracts

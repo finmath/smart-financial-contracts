@@ -1,49 +1,51 @@
 # Solidity packages
 
-All contract projects are grouped here. Each buildable package keeps its own
-dependencies, compiler configuration, tests and generated output.
+Start with the [framework diagram](smart-product-framework/doc/smart-product-framework.puml)
+for issuance and trading, or the [ERC reference index](ercs/README.md) for standard interfaces.
 
-| Directory | Contents | Toolchain |
-| --- | --- | --- |
-| [`framework/`](framework/README.md) | Smart Product Framework, ERC-8100 resources, settlement helpers and the fixed-rate bond example | Node.js 22.13+, Hardhat 3 |
-| [`derivatives/`](derivatives/doc/README.md) | Derivative contracts and delivery-versus-payment implementations | Node.js 16, Hardhat 2 |
-| [`examples/erc8100-products/`](examples/erc8100-products/README.md) | Original SimpleBond and InterestRateSwap demonstrations | Node.js 22+, Foundry |
-| [`examples/fx-spot-trade/`](examples/fx-spot-trade/README.md) | FX Spot Trade demonstration | Foundry |
-| [`ercs/erc-6123/`](ercs/erc-6123/README.md) | Maintained ERC-6123 interfaces, specification and reference implementations | Node.js 22, Hardhat 2 |
-| `ercs/erc-7573/` | Public ERC-7573 reference snapshot | Reference material |
-| [`origins/`](origins/README.md) | Preserved original sources, resources and license notices | Reference material |
+| Directory | Responsibility |
+| --- | --- |
+| [ercs](ercs/README.md) | ERC-6123, ERC-7573, ERC-8087 and ERC-8100 specifications and reference contracts |
+| [erc-8100-examples](erc-8100-examples/README.md) | Standalone XML examples and FX walkthrough |
+| [smart-product-framework/base](smart-product-framework/base/) | Registries, factories, trading programs, product interfaces, XML resources and settlement helpers |
+| [smart-product-framework/products/fixed-rate-bond](smart-product-framework/products/fixed-rate-bond/README.md) | Bond factory, terms, quote curves, issuance, coupons and redemption |
+| [smart-product-framework/products/fx-spot-trade](smart-product-framework/products/fx-spot-trade/README.md) | FX factory, program admission and agreement on legal documents |
+| [smart-derivative-contract](smart-derivative-contract/README.md) | SDC variants and ERC-20 settlement with their original ABI and Hardhat 2 build |
+| [legacy](legacy/README.md) | Older DvP and bond prototypes, historical framework, atomic swap and ERC-7573 snapshot |
+
+## Which FX contract should I use?
+
+- [FxSpotTradeProduct](smart-product-framework/products/fx-spot-trade/FxSpotTradeProduct.sol)
+  inherits [AbstractProduct](smart-product-framework/base/products/AbstractProduct.sol)
+  and the reusable [FxSpotTrade](smart-product-framework/products/fx-spot-trade/FxSpotTrade.sol).
+  The factory deploys one combined product instance.
+- The [standalone demo](erc-8100-examples/fx-spot-trade/README.md) imports the trade and router from the framework without deploying a program.
+  Both builds resolve `@finmath.net/sdc` to [ercs/erc-6123](ercs/erc-6123/README.md).
+- The [ERC-6123 FX reference](ercs/erc-6123/contracts/examples/FxSpotTrade/)
+  is a single-use example with direct participant calls. The maintained FX product
+  does not import it.
 
 ## Build and test
 
-Run these commands from the repository root, with the runtime required by the
-selected package:
+Run from the repository root. Each project owns its compiler settings, dependencies
+and build output. The [framework](smart-product-framework/README.md) uses one
+Hardhat 3 build for the base and both products. Keep the sibling directories together
+when installing local dependencies.
 
 ```sh
-# Smart Product Framework and fixed-rate bond
-(cd solidity/framework && npm ci && npm test)
-
-# ERC-6123 reference implementations
+# Node.js 22.13 or newer
+(cd solidity/smart-product-framework && npm ci && npm run build && npm test)
 (cd solidity/ercs/erc-6123 && npm ci && npm test)
 
-# Derivative contracts (Node.js 16)
-(cd solidity/derivatives && npm ci --ignore-scripts && npm test)
+# Foundry, with Node.js 22 for the original framework
+(cd solidity/erc-8100-examples/fx-spot-trade && forge test)
+(cd solidity/legacy/smart-product-framework && npm ci && forge test)
+(cd solidity/legacy/fx-atomic-swap && forge test)
 
-# Original product demonstrations
-(cd solidity/examples/erc8100-products && npm ci && forge test)
-
-# FX Spot Trade
-(cd solidity/examples/fx-spot-trade && forge test)
+# Node.js 16
+(cd solidity/smart-derivative-contract && npm ci --ignore-scripts && npm test)
 ```
 
-There is no shared npm installation at `solidity/`. The framework and derivative
-packages use different Hardhat and Ethers versions, and the original product
-examples use a different OpenZeppelin version. Their sources are compiled within
-their own package boundaries. The fixed-rate bond example belongs to the framework
-package because it uses the maintained framework interfaces and linked libraries.
-
-The framework's fixed-rate bond and the FX demo use the maintained ERC-6123
-trade interface in `ercs/erc-6123/`. The legacy derivative package retains its own
-interface and compiler configuration; it is tested separately.
-
-The ERC-7573 snapshot and preserved source references are outside these builds.
-The Java valuation service and frontend remain at the repository root.
+See the [example guide](erc-8100-examples/README.md) for the standalone rendering
+contracts and the [framework FX walkthrough](smart-product-framework/products/fx-spot-trade/README.md)
+for the Java integration test. The Java valuation service and frontend remain at the repository root.

@@ -6,7 +6,7 @@
 
 ****************************************
 
-The [Smart Product Framework](https://github.com/finmath/smart-financial-contracts/tree/main/solidity/framework)
+The [Smart Product Framework](https://github.com/finmath/smart-financial-contracts/tree/main/solidity/smart-product-framework)
 provides reusable product infrastructure and a fixed-rate bond reference implementation.
 The Solidity packages are grouped under `solidity/`. The Java valuation service retains
 its build paths and published artifact names.
