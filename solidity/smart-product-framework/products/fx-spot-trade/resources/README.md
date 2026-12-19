@@ -68,9 +68,10 @@ profile does not claim a standardized CDM serialization.
 [fx-spot-trade-documentation.xslt](fx-spot-trade-documentation.xslt) formats the
 business state as HTML. The envelope references its exact bytes through a base64
 data URI and a Keccak-256 integrity digest; no resource contract is needed.
-Consumers verify the digest, extract the `FxSpotTrade` element from the rendered
-envelope, and apply the stylesheet to that element. Use secure XSLT processing
-with external access and extension functions disabled.
+After verifying the digest, apply the stylesheet to the rendered v1 or v2
+envelope or to its `FxSpotTrade` element. The [framework walkthrough](../README.md#inspect-the-trade-in-the-renderer)
+uses `/xml/transform` with the full v2 document and a separate on-chain stylesheet.
+Use secure XSLT processing with external access and extension functions disabled.
 
 After editing the XML or stylesheet, run from `solidity/smart-product-framework/products/fx-spot-trade/`:
 

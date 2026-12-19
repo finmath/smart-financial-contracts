@@ -29,7 +29,7 @@ import org.web3j.protocol.core.methods.response.Log;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
 import org.web3j.utils.Numeric;
 
-/** Publishes the FX offering and trades through a participant's program on a fresh local chain. */
+/** Publishes the FX offering and trades through a participant's program on local Anvil. */
 public final class FxSpotTradeFrameworkDemo {
     private static final Uint256 VERSION = new Uint256(1);
     private static final int EUR_FUNDING = 500, USD_FUNDING = 550;
@@ -43,7 +43,7 @@ public final class FxSpotTradeFrameworkDemo {
         }
         Path example = args.length == 1 ? Path.of(args[0]) : FXSpotTradeDemo.findRoot();
         Path framework = example.toAbsolutePath().resolve("../../smart-product-framework").normalize();
-        try (LocalEvm chain = LocalEvm.startFramework(framework)) {
+        try (LocalEvm chain = LocalEvm.startFramework(framework, System.getProperty("demo.anvilPort"))) {
             run(chain, framework, System.out);
         }
     }
@@ -52,8 +52,14 @@ public final class FxSpotTradeFrameworkDemo {
         String admin = chain.accounts().get(0);
         String dealer = chain.accounts().get(1);
         String counterparty = chain.accounts().get(2);
-        out.printf("FX spot on local chain %s%nAdmin         %s%nDealer        %s%nCounterparty  %s%n",
-                chain.chainId(), admin, dealer, counterparty);
+        out.printf("FX spot on local chain %s at %s%n", chain.chainId(), chain.rpcUrl());
+        if (chain.ownsAnvil()) {
+            out.println("This temporary Anvil stops on exit. To inspect the deployment with the renderer,"
+                    + " start Anvil separately and add -Ddemo.anvilPort=8545.");
+        } else {
+            out.println("Using your running Anvil. The deployment remains available after the demo exits.");
+        }
+        out.printf("Admin         %s%nDealer        %s%nCounterparty  %s%n", admin, dealer, counterparty);
 
         out.println("\n1. Deploy the Smart Product Framework");
         String participants = chain.deploy(admin, "ParticipantRegistry", List.of(new Address(admin)));
@@ -162,6 +168,18 @@ public final class FxSpotTradeFrameworkDemo {
             throw new IllegalStateException("FX product did not reach Settled");
         }
         out.printf("Trade %s settled. Both Transfer events and both parties' balances verified.%n", tradeId);
+        if (!chain.ownsAnvil()) {
+            String renderer = "http://localhost:8080/xml";
+            String xml = renderer + "?contract=" + product + "&block=";
+            out.printf("%nERC-8100 views for a renderer connected to %s%n", chain.rpcUrl());
+            out.printf("  Definition  %s/part?contract=%s&partid=%s&block=%s%n",
+                    renderer, catalog, new BigInteger(1, definitionId.getValue()), published.getBlockNumber());
+            out.println("  Created     " + xml + creation.getBlockNumber());
+            out.println("  Incepted    " + xml + inception.getBlockNumber());
+            out.println("  Settled     " + xml + confirmation.getBlockNumber());
+            out.printf("  Trade HTML  %s/transform?contract=%s&block=%s&xslt=web3://%s:%s/content%n",
+                    renderer, product, confirmation.getBlockNumber(), document, chain.chainId());
+        }
         return new Result(participants, catalog, program, factory, router, base, quote,
                 dealer, counterparty, product, tradeId, confirmation);
     }

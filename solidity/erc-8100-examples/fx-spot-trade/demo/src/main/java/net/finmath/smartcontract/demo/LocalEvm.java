@@ -28,25 +28,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-/** Owns a disposable local chain and submits transactions from its unlocked demo accounts. */
+/** Submits transactions from unlocked Anvil accounts. Only stops a process it started. */
 final class LocalEvm implements AutoCloseable {
-    private static final BigInteger CHAIN_ID = BigInteger.valueOf(31337);
+    private static final BigInteger MANAGED_CHAIN_ID = BigInteger.valueOf(31337);
     private static final BigInteger GAS_LIMIT = BigInteger.valueOf(15_000_000);
     private final Path artifacts;
-    private final Process anvil;
+    private final Process ownedAnvil;
     private final String rpcUrl;
     private final OkHttpClient httpClient;
     private final HttpService httpService;
     private final Web3j web3;
     private final Thread shutdownHook;
     private List<String> accounts = List.of();
+    private BigInteger chainId;
     private boolean closed;
 
     private LocalEvm(Path artifacts, Process anvil, int port) {
         this.artifacts = artifacts;
-        this.anvil = anvil;
+        this.ownedAnvil = anvil;
         rpcUrl = "http://127.0.0.1:" + port;
         httpClient = new OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
+                .followRedirects(false)
                 .connectTimeout(Duration.ofSeconds(2)).callTimeout(Duration.ofSeconds(5)).build();
         httpService = new HttpService(rpcUrl, httpClient);
         web3 = Web3j.build(httpService);
@@ -77,13 +79,41 @@ final class LocalEvm implements AutoCloseable {
     }
 
     static LocalEvm startFramework(Path frameworkRoot) throws Exception {
+        return startFramework(frameworkRoot, null);
+    }
+
+    static LocalEvm startFramework(Path frameworkRoot, String anvilPort) throws Exception {
         Path root = frameworkRoot.toAbsolutePath().normalize();
         Path artifacts = root.resolve("artifacts");
         if (!Files.isDirectory(artifacts)) {
             throw new IOException("Missing Hardhat artifacts. Run npm ci and npm run build in " + root);
         }
+        if (anvilPort != null) return attachAnvil(artifacts, anvilPort);
         Path logs = Files.createDirectories(root.resolve("target/fx-spot-demo"));
         return startAnvil(root, artifacts, logs);
+    }
+
+    private static LocalEvm attachAnvil(Path artifacts, String anvilPort) throws IOException {
+        int port = anvilPort.matches("[0-9]{1,5}") ? Integer.parseInt(anvilPort) : -1;
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("demo.anvilPort must be a local port from 1 to 65535");
+        }
+        LocalEvm evm = new LocalEvm(artifacts, null, port);
+        try {
+            var client = evm.web3.web3ClientVersion().send();
+            requireSuccess(client, "web3_clientVersion");
+            if (!client.getWeb3ClientVersion().startsWith("anvil/")) {
+                throw new IOException("Expected an Anvil node");
+            }
+            evm.readChain();
+            if (!BigInteger.valueOf(1337).equals(evm.chainId) && !MANAGED_CHAIN_ID.equals(evm.chainId)) {
+                throw new IOException("Expected local Anvil chain ID 1337 or 31337, got " + evm.chainId);
+            }
+            return evm;
+        } catch (IOException | RuntimeException failure) {
+            evm.close();
+            throw new IOException("Cannot use Anvil at " + evm.rpcUrl + ": " + failure.getMessage(), failure);
+        }
     }
 
     private static LocalEvm startAnvil(Path root, Path artifacts, Path logs) throws Exception {
@@ -93,7 +123,7 @@ final class LocalEvm implements AutoCloseable {
         }
         Path anvilLog = logs.resolve("anvil.log");
         Process anvil = new ProcessBuilder("anvil", "--host", "127.0.0.1", "--port",
-                Integer.toString(port), "--chain-id", CHAIN_ID.toString(), "--silent")
+                Integer.toString(port), "--chain-id", MANAGED_CHAIN_ID.toString(), "--silent")
                 .directory(root.toFile()).redirectErrorStream(true).redirectOutput(anvilLog.toFile()).start();
         LocalEvm evm = null;
         try {
@@ -111,15 +141,10 @@ final class LocalEvm implements AutoCloseable {
         long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
         IOException lastFailure = null;
         while (System.nanoTime() < deadline) {
-            if (!anvil.isAlive()) throw new IOException("Anvil stopped during startup; see " + log);
+            if (!ownedAnvil.isAlive()) throw new IOException("Anvil stopped during startup; see " + log);
             try {
-                var response = web3.ethAccounts().send();
-                requireSuccess(response, "eth_accounts");
-                accounts = List.copyOf(response.getAccounts());
-                if (accounts.size() < 3) throw new IOException("Anvil must provide at least three accounts");
-                var chain = web3.ethChainId().send();
-                requireSuccess(chain, "eth_chainId");
-                if (!CHAIN_ID.equals(chain.getChainId())) throw new IOException("Unexpected local chain ID");
+                readChain();
+                if (!MANAGED_CHAIN_ID.equals(chainId)) throw new IOException("Unexpected local chain ID");
                 return;
             } catch (IOException unavailable) {
                 lastFailure = unavailable;
@@ -127,6 +152,20 @@ final class LocalEvm implements AutoCloseable {
             }
         }
         throw new IOException("Anvil did not become ready; see " + log, lastFailure);
+    }
+
+    private void readChain() throws IOException {
+        var chain = web3.ethChainId().send();
+        requireSuccess(chain, "eth_chainId");
+        chainId = chain.getChainId();
+        var response = web3.ethAccounts().send();
+        requireSuccess(response, "eth_accounts");
+        accounts = List.copyOf(response.getAccounts());
+        if (accounts.size() < 3) throw new IOException("Anvil must provide at least three accounts");
+    }
+
+    boolean ownsAnvil() {
+        return ownedAnvil != null;
     }
 
     List<String> accounts() {
@@ -138,7 +177,7 @@ final class LocalEvm implements AutoCloseable {
     }
 
     BigInteger chainId() {
-        return CHAIN_ID;
+        return chainId;
     }
 
     String deploy(String sender, String contract, List<Type> constructorArgs) throws Exception {
@@ -223,7 +262,7 @@ final class LocalEvm implements AutoCloseable {
         } finally {
             httpClient.dispatcher().executorService().shutdown();
             httpClient.connectionPool().evictAll();
-            stopProcess(anvil);
+            if (ownsAnvil()) stopProcess(ownedAnvil);
             if (Thread.currentThread() != shutdownHook) {
                 try {
                     Runtime.getRuntime().removeShutdownHook(shutdownHook);

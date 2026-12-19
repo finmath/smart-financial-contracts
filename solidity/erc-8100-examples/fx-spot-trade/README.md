@@ -3,6 +3,7 @@
 ## Java demos
 
 To deploy the shared registries, publish a dealer offering and settle a requested trade, run the [framework Java walkthrough](../../smart-product-framework/products/fx-spot-trade/README.md#run-the-java-walkthrough).
+To inspect that deployment in the ERC-8100 renderer, [run the framework demo against your existing Anvil](../../smart-product-framework/products/fx-spot-trade/README.md#inspect-the-trade-in-the-renderer) with `-Pframework-fx -Ddemo.anvilPort=8545`. The default Java runs stop their own chains on exit.
 
 ### Standalone settlement demo
 
@@ -242,6 +243,8 @@ Leave the renderer running. It serves rendered contract state on port 8080.
 ---
 
 ## Terminal 3 — deploy and walk through the lifecycle
+
+For an automated **framework** trade, use [the framework demo's terminal 3 instructions](../../smart-product-framework/products/fx-spot-trade/README.md#inspect-the-trade-in-the-renderer) with the two services above. The steps below deploy the **standalone** trade manually.
 
 ### 0. Open the example project
 

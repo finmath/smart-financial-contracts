@@ -11,7 +11,12 @@ one instance combining both. The standalone trade calls the product's
 
 ## Run the Java walkthrough
 
-The walkthrough starts with an empty local Anvil chain. Use Java 17+, Maven, Node.js 22.13+ and Foundry's `anvil` on your path. From the repository root, build the framework contracts and run the demo.
+Use Java 17+, Maven, Node.js 22.13+ and Foundry's `anvil` on your path.
+By default the demo starts its own Anvil on a free port (chain ID 31337) and
+stops it on exit, even if another node is listening on port 8545.
+To view the trade in a browser, follow [Inspect the trade in the renderer](#inspect-the-trade-in-the-renderer).
+
+For a disposable run, start at the repository root.
 
 ```sh
 cd solidity/smart-product-framework
@@ -26,7 +31,7 @@ mvn -f ../erc-8100-examples/fx-spot-trade/demo/pom.xml -Pframework-fx compile ex
 4. The counterparty requests FX through the dealer's program. The dealer fulfils the request, creating a bilateral instance. The counterparty proposes to receive 100 EUR and pay 110 USD.
 5. Each payer approves the router for its leg. The dealer confirms the trade ID and terms. The two token transfers appear in the same transaction. The dealer finishes with 400 EUR and 110 USD, the counterparty with 100 EUR and 440 USD.
 
-The console shows the deployment addresses, trade ID, settlement transaction and balances. The demo uses unlocked accounts on its own disposable chain. For a deployment script, supply the network and signers for the admin, dealer and counterparty, and use the intended currency-token and resource addresses.
+The console shows the deployment addresses, trade ID, settlement transaction and balances. The demo uses the first three unlocked Anvil accounts as admin, dealer and counterparty.
 
 To run the integration test against a fresh chain, use the same directory and compiled contracts.
 
@@ -35,6 +40,61 @@ mvn -f ../erc-8100-examples/fx-spot-trade/demo/pom.xml -Pframework-fx test
 ```
 
 [Java walkthrough source](../../../erc-8100-examples/fx-spot-trade/demo/src/main/java/net/finmath/smartcontract/demo/FxSpotTradeFrameworkDemo.java) · [Integration test](../../../erc-8100-examples/fx-spot-trade/demo/src/test/java/net/finmath/smartcontract/demo/FxSpotTradeFrameworkIT.java)
+
+## Inspect the trade in the renderer
+
+The renderer and the demo must use the **same running Anvil**. If you already
+have the two services below running, go straight to terminal 3.
+
+**Terminal 1** — Start Anvil and leave it running.
+
+```sh
+anvil --host 127.0.0.1 --port 8545 --chain-id 1337
+```
+
+**Terminal 2** — Start the ERC-8100 renderer with JBang and Java 21.
+
+```sh
+jbang --java 21 -Dethereum.rpcUrl=http://127.0.0.1:8545 -Dethereum.chainId=1337 \
+  net.finmath:representable-contract-state-web:2.8.0
+```
+
+**Terminal 3** — From the repository root, build the framework once and run
+the Java walkthrough with `-Ddemo.anvilPort=8545`.
+
+```sh
+npm ci --prefix solidity/smart-product-framework
+npm run build --prefix solidity/smart-product-framework
+mvn -f solidity/erc-8100-examples/fx-spot-trade/demo/pom.xml \
+  -Pframework-fx -Ddemo.anvilPort=8545 compile exec:java
+```
+
+The port selects an existing Anvil on `127.0.0.1` (chain ID 1337 or 31337).
+Use a local test chain with unlocked demo accounts. The demo deploys new
+contracts on each run and leaves the node running. Keep both services open.
+
+Open the links printed at the end of the run. Each uses the corresponding
+transaction's block number, so you can compare earlier states after settlement.
+
+| Link | Renderer endpoint | What to look for |
+| --- | --- | --- |
+| Definition | `/xml/part` | Catalog entry with the definition ID as a decimal `partid` |
+| Created, Incepted, Settled | `/xml` | FX product phases 0, 1 and 2, respectively |
+| Trade HTML | `/xml/transform` | Settled trade with both legs, rendered with the on-chain stylesheet |
+
+For the latest state, omit `block` from the FX product URL. Block 0 predates
+the deployment. If the renderer reports no ABI data, check the **FX product**
+address on the renderer's RPC endpoint. The participant registry and the
+framework's demo currency tokens do not implement `stateXmlTemplate()`.
+Set `FX_PRODUCT` to the address printed by the run before checking its code.
+
+```sh
+cast block-number --rpc-url http://127.0.0.1:8545
+cast code "$FX_PRODUCT" --rpc-url http://127.0.0.1:8545
+```
+
+A result of `0x` means there is no contract code at that address on this
+chain at the latest block.
 
 ## Publishing an FX offering
 
