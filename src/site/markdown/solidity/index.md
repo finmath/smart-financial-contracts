@@ -18,7 +18,7 @@ Use Node.js 16 for the legacy derivative package. Install its locked dependencie
 run the tests on Hardhat's isolated local chain:
 
 ```shell
-cd solidity/derivatives
+cd solidity/smart-derivative-contract
 npm ci --ignore-scripts
 npm test
 ```
