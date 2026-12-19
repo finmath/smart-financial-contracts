@@ -33,14 +33,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: solidity/framework
+        working-directory: solidity/smart-product-framework
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: solidity/framework/package-lock.json
+          cache-dependency-path: solidity/smart-product-framework/package-lock.json
       - name: Install locked dependencies
         run: npm ci
       - name: Build contracts
@@ -61,7 +61,7 @@ jobs:
       - name: Test the Java framework FX lifecycle
         env:
           JAVA_TOOL_OPTIONS: "-XX:-UseBASE64Intrinsics"
-        run: mvn -B -f ../examples/fx-spot-trade/demo/pom.xml -Pframework-fx test
+        run: mvn -B -f ../erc-8100-examples/fx-spot-trade/demo/pom.xml -Pframework-fx test
 
   fx-spot-trade:
     env:
@@ -71,7 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: solidity/examples/fx-spot-trade
+        working-directory: solidity/erc-8100-examples/fx-spot-trade
     steps:
       - uses: actions/checkout@v4
       - name: Install Foundry
@@ -88,10 +88,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fx-spot-trade-headless-demo
-          path: solidity/examples/fx-spot-trade/target/headless-demo/ci
+          path: solidity/erc-8100-examples/fx-spot-trade/target/headless-demo/ci
           if-no-files-found: ignore
       - name: Check generated XML template
-        run: python3 scripts/generate-xml-template.py --check
+        run: python3 ../../smart-product-framework/products/fx-spot-trade/scripts/generate-xml-template.py --check
       - name: Set up Java for the demo and XML renderer
         uses: actions/setup-java@v4
         with:
