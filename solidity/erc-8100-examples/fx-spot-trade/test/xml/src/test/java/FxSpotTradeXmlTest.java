@@ -3,6 +3,7 @@ import net.finmath.smartcontracts.representablestate.xml.EvmXmlRenderer;
 import net.finmath.smartcontracts.representablestate.xml.EvmXmlValidator;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.web3j.abi.FunctionEncoder;
@@ -28,6 +29,7 @@ import org.w3c.dom.Element;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMResult;
 import javax.xml.transform.dom.DOMSource;
@@ -160,6 +162,38 @@ class FxSpotTradeXmlTest {
         assertEquals(initialQuote.add(payment), balance(quote, inceptor));
     }
 
+    @Test
+    void transformsTheCompleteFrameworkDocumentWithoutLeakingDeploymentFields() throws Exception {
+        Document envelope = parse("""
+                <SmartFinancialProduct xmlns="urn:smart-product-framework:financial-product:2.0">
+                  <DeploymentState><ProductRegistry>registry-address</ProductRegistry></DeploymentState>
+                  <ProductResources><ProductTermsTemplate>
+                    <FxSpotTrade xmlns="urn:example:fx-spot-trade">
+                      <Lifecycle><TradeId>1</TradeId><Phase>2</Phase></Lifecycle>
+                      <Terms><Position>100</Position><PaymentAmount>-110</PaymentAmount></Terms>
+                    </FxSpotTrade>
+                  </ProductTermsTemplate></ProductResources>
+                </SmartFinancialProduct>
+                """);
+        var stylesheet = Files.readAllBytes(ROOT.resolve(
+                "../../smart-product-framework/products/fx-spot-trade/resources/fx-spot-trade-documentation.xslt"));
+        StringWriter html = new StringWriter();
+        documentationTransformer(stylesheet).transform(new DOMSource(envelope), new StreamResult(html));
+        String page = html.toString();
+        assertTrue(page.contains("<h1>FX Spot Trade</h1>"));
+        assertTrue(page.contains("Settled"));
+        assertTrue(page.contains("<td>100</td>") && page.contains("<td>-110</td>"));
+        assertFalse(page.contains("registry-address"));
+    }
+
+    private static Transformer documentationTransformer(byte[] stylesheet) throws Exception {
+        TransformerFactory tf = TransformerFactory.newInstance();
+        tf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        return tf.newTransformer(new StreamSource(new ByteArrayInputStream(stylesheet)));
+    }
+
     private static void validateTemplate(String xml) throws Exception {
         validator.validate(xml);
         Document doc = parse(xml);
@@ -215,11 +249,7 @@ class FxSpotTradeXmlTest {
         assertFalse(xml.contains("evmstate:call="));
         Element docs = (Element) doc.getElementsByTagNameNS(ENVELOPE, "ProductDocumentationTemplate").item(0);
         byte[] stylesheet = Base64.getDecoder().decode(docs.getAttribute("href").split(",", 2)[1]);
-        TransformerFactory tf = TransformerFactory.newInstance();
-        tf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        var transformer = tf.newTransformer(new StreamSource(new ByteArrayInputStream(stylesheet)));
+        var transformer = documentationTransformer(stylesheet);
         StringWriter html = new StringWriter();
         transformer.transform(new DOMSource(doc.getElementsByTagNameNS(FX, "FxSpotTrade").item(0)),
                 new StreamResult(html));
@@ -227,7 +257,7 @@ class FxSpotTradeXmlTest {
         assertTrue(html.toString().contains(payment.toString()), "Payment lost precision in documentation");
         assertFalse(html.toString().contains("<Injected"), "Documentation interpreted trade text as markup");
         DOMResult resultTree = new DOMResult();
-        transformer.transform(new DOMSource(doc.getElementsByTagNameNS(FX, "FxSpotTrade").item(0)), resultTree);
+        transformer.transform(new DOMSource(doc), resultTree);
         Document page = (Document) resultTree.getNode();
         var rows = ((Element) page.getElementsByTagName("tbody").item(0)).getElementsByTagName("tr");
         String other = inceptor.equalsIgnoreCase(accounts.get(0)) ? accounts.get(1) : accounts.get(0);

@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
-    xmlns:fx="urn:example:fx-spot-trade" version="1.0" exclude-result-prefixes="fx">
+    xmlns:fx="urn:example:fx-spot-trade"
+    xmlns:v1="urn:smart-product-framework:financial-product:1.0"
+    xmlns:v2="urn:smart-product-framework:financial-product:2.0"
+    version="1.0" exclude-result-prefixes="fx v1 v2">
   <xsl:output method="html" encoding="UTF-8"/>
-  <xsl:template match="/fx:FxSpotTrade">
+  <xsl:template match="/">
+    <xsl:apply-templates select="fx:FxSpotTrade
+        | v1:SmartFinancialProduct/v1:ProductResources/v1:ProductTermsTemplate/fx:FxSpotTrade
+        | v2:SmartFinancialProduct/v2:ProductResources/v2:ProductTermsTemplate/fx:FxSpotTrade"/>
+  </xsl:template>
+  <xsl:template match="fx:FxSpotTrade">
     <html><head><title>FX Spot Trade</title>
       <style>body{font:16px system-ui,sans-serif;max-width:72rem;margin:2rem auto;padding:0 1rem;color:#172033}table{border-collapse:collapse;width:100%;margin:1rem 0}th,td{border:1px solid #ccd2dc;text-align:left;padding:.6rem;overflow-wrap:anywhere}th{background:#f1f4f8}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
     </head><body>
