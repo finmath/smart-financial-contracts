@@ -89,14 +89,20 @@ describe("FX spot through a participant's program", function () {
         expect(await router.factory()).to.equal(factory.target);
         expect(await fx.legalDocumentation()).to.equal(ZeroAddress);
         const xml = await fx.stateXmlTemplate();
-        expect(xml).to.include('type="FxSpotTradeState" version="1.1.0" namespace="urn:example:fx-spot-trade"');
+        expect(xml).to.include('type="FxSpotTradeState" version="1.2.0" namespace="urn:example:fx-spot-trade"');
         expect(xml).to.include(await terms.web3Url());
         expect(xml).not.to.include("<LegalDocumentation");
         const bindings = [...(await terms.text()).matchAll(/evmstate:call="([^"]+)"/g)].map(match => match[1]);
         const getters = fx.interface.fragments.filter(f => f.type === "function" && f.constant)
             .map(f => `${f.format()}(${f.outputs.map(output => output.type).join(",")})`);
         expect(bindings).to.include("settlementRouter()(address)");
+        expect(bindings).to.include("openTradeIds()(string[])");
         expect(getters).to.include.members(bindings);
+        const index = await fx.statePartXmlTemplate(0);
+        expect(index).to.include("<FxSpotTradeIndex");
+        expect(index).to.include('evmstate:call="lastTradeId()(string)"');
+        expect(index).to.include('evmstate:call="openTradeIds()(string[])"');
+        expect(await fx.lastTradeId()).to.equal("0");
 
         const first = order(other, dealer, 3, -7);
         await fx.connect(other).inceptTrade(...first);
@@ -115,9 +121,16 @@ describe("FX spot through a participant's program", function () {
         await fx.connect(dealer).inceptTrade(...second);
         const secondId = await fx.tradeId();
         expect(secondId).not.to.equal(firstId);
+        expect(await fx.openTradeIds()).to.deep.equal([secondId]);
+        expect(await fx.lastTradeId()).to.equal(secondId);
+        expect(await fx.statePartXmlTemplate(firstId)).to.include('evmstate:args="$partId"');
+        expect(await fx.phaseByPartId(firstId)).to.equal(2n);
+        expect(await fx.phaseByPartId(secondId)).to.equal(1n);
         await base.connect(other).approve(router.target, 2);
         await quote.connect(dealer).approve(router.target, 4);
         await fx.connect(other).confirmTrade(secondId, ...second);
+        expect(await fx.openTradeIds()).to.deep.equal([]);
+        expect(await fx.lastTradeId()).to.equal(secondId);
         expect(await base.balanceOf(other.address)).to.equal(1n);
         expect(await quote.balanceOf(dealer.address)).to.equal(3n);
         expect((await fx.getTrade(firstId)).inceptor).to.equal(other.address);

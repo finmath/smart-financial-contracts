@@ -80,6 +80,8 @@ transaction's block number, so you can compare earlier states after settlement.
 | --- | --- | --- |
 | Definition | `/xml/part` | Catalog entry with the definition ID as a decimal `partid` |
 | Created, Incepted, Settled | `/xml` | FX product phases 0, 1 and 2, respectively |
+| Index (empty, open, settled) | `/xml/part` | Product part 0 with the last assigned trade ID and current open trades |
+| Trade 1 part | `/xml/part` | Individual trade using the product address and decimal trade ID |
 | Trade HTML | `/xml/transform` | Settled trade with both legs, rendered with the on-chain stylesheet |
 
 For the latest state, omit `block` from the FX product URL. Block 0 predates
@@ -134,7 +136,7 @@ const tradeData = AbiCoder.defaultAbiCoder().encode(
 
 The other party calls `confirmTrade` with the generated ID and the original terms, including the same `tradeData`. The inceptor can cancel an open trade. A pending trade can still be confirmed or cancelled if the revision changes, the definition becomes inactive, or the counterparty loses eligibility. `getTrade(tradeId)` retains the record of each completed or cancelled trade.
 
-The framework's ERC-8100 v2 envelope identifies `FxSpotTradeState` and includes the definition's XML fragment. The offering's separate legal resource appears in the envelope from the first successful inception. The example stylesheet renders the resolved `FxSpotTrade` element.
+The framework's ERC-8100 v2 envelope identifies `FxSpotTradeState` and includes the definition's XML fragment. The offering's separate legal resource appears in the envelope from the first successful inception. The example stylesheet renders the resolved `FxSpotTrade` element. See [open trades and individual parts](resources/README.md#open-trades-and-individual-parts) for the main view and per-trade XML.
 
 ## Possible extensions
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  FX Spot Trade state vocabulary 1.1.0. Validate the SmartFinancialProduct
+  FX Spot Trade state vocabulary 1.2.0. Validate the SmartFinancialProduct
   envelope separately. This schema accepts both empty ERC-8100 placeholders
   and rendered values; consumers also check bindings and rendering context.
   The canonical evmstate schema is supplied by representable-contract-state.
@@ -11,7 +11,7 @@
            targetNamespace="urn:example:fx-spot-trade"
            elementFormDefault="qualified"
            attributeFormDefault="unqualified"
-           version="1.1.0">
+           version="1.2.0">
     <xs:import namespace="urn:evm:state:1.0"/>
 
     <xs:simpleType name="Placeholder">
@@ -60,6 +60,7 @@
 
     <xs:attributeGroup name="Binding">
         <xs:attribute ref="evmstate:call"/>
+        <xs:attribute ref="evmstate:args"/>
         <xs:attribute ref="evmstate:format"/>
     </xs:attributeGroup>
     <xs:complexType name="StringValue">
@@ -120,6 +121,85 @@
         </xs:simpleContent>
     </xs:complexType>
 
+    <xs:simpleType name="TradePartIdOrPlaceholder">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="([1-9][0-9]{0,63})?"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <!-- The renderer's array binding attributes are absent from the 2.8.0 bindings XSD. -->
+    <xs:complexType name="OpenTrades">
+        <xs:sequence>
+            <xs:element name="Trade" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="PartId">
+                            <xs:complexType>
+                                <xs:simpleContent>
+                                    <xs:extension base="fx:TradePartIdOrPlaceholder">
+                                        <xs:anyAttribute namespace="urn:evm:state:1.0" processContents="lax"/>
+                                    </xs:extension>
+                                </xs:simpleContent>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:anyAttribute namespace="urn:evm:state:1.0" processContents="lax"/>
+    </xs:complexType>
+
+    <xs:group name="PartiesAndTokens">
+        <xs:sequence>
+            <xs:element name="Parties">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="Party" type="fx:PartyValue" minOccurs="2" maxOccurs="2"/>
+                    </xs:sequence>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Tokens">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="Token" type="fx:TokenValue" minOccurs="2" maxOccurs="2"/>
+                    </xs:sequence>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+    </xs:group>
+
+    <xs:simpleType name="LastTradeIdOrPlaceholder">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="(0|[1-9][0-9]{0,63})?"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:element name="FxSpotTradeIndex">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="SettlementRouter" type="fx:AddressValue"/>
+                <xs:group ref="fx:PartiesAndTokens"/>
+                <xs:element name="LastTradeId">
+                    <xs:complexType>
+                        <xs:simpleContent>
+                            <xs:extension base="fx:LastTradeIdOrPlaceholder">
+                                <xs:attributeGroup ref="fx:Binding"/>
+                            </xs:extension>
+                        </xs:simpleContent>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="OpenTrades" type="fx:OpenTrades"/>
+            </xs:sequence>
+            <xs:attributeGroup ref="evmstate:renderingContextAttributes"/>
+        </xs:complexType>
+        <xs:unique name="DistinctIndexPartyRoles">
+            <xs:selector xpath="fx:Parties/fx:Party"/>
+            <xs:field xpath="@role"/>
+        </xs:unique>
+        <xs:unique name="DistinctIndexTokenRoles">
+            <xs:selector xpath="fx:Tokens/fx:Token"/>
+            <xs:field xpath="@role"/>
+        </xs:unique>
+    </xs:element>
+
     <xs:element name="FxSpotTrade">
         <xs:complexType>
             <xs:sequence>
@@ -133,20 +213,7 @@
                         </xs:sequence>
                     </xs:complexType>
                 </xs:element>
-                <xs:element name="Parties">
-                    <xs:complexType>
-                        <xs:sequence>
-                            <xs:element name="Party" type="fx:PartyValue" minOccurs="2" maxOccurs="2"/>
-                        </xs:sequence>
-                    </xs:complexType>
-                </xs:element>
-                <xs:element name="Tokens">
-                    <xs:complexType>
-                        <xs:sequence>
-                            <xs:element name="Token" type="fx:TokenValue" minOccurs="2" maxOccurs="2"/>
-                        </xs:sequence>
-                    </xs:complexType>
-                </xs:element>
+                <xs:group ref="fx:PartiesAndTokens"/>
                 <xs:element name="Terms">
                     <xs:complexType>
                         <xs:sequence>
@@ -158,7 +225,9 @@
                         <xs:attribute name="view" type="xs:string" use="required" fixed="inceptor"/>
                     </xs:complexType>
                 </xs:element>
+                <xs:element name="OpenTrades" type="fx:OpenTrades" minOccurs="0"/>
             </xs:sequence>
+            <xs:attributeGroup ref="evmstate:renderingContextAttributes"/>
         </xs:complexType>
         <xs:unique name="DistinctPartyRoles">
             <xs:selector xpath="fx:Parties/fx:Party"/>

@@ -77,7 +77,9 @@ The demo uses the first three unlocked accounts on local Anvil (chain ID 1337
 or 31337) and leaves it running. Each run deploys new contracts.
 
 Open the printed `http://localhost:8080/xml?contract=…&block=…` links to compare
-the trade's `Phase` at creation (0), inception (1) and settlement (2). The BASE
+the trade's `Phase` at creation (0), inception (1) and settlement (2). The
+`/xml/part` links use `partid=0` for the index at each stage and the positive
+trade ID for the individual record. The BASE
 and QUOTE links show both tokens after funding, router approval and settlement.
 The links use transaction receipt blocks and remain usable while Anvil retains
 that history. The renderer is only needed when opening the links.
@@ -208,7 +210,10 @@ The renderer is used for three live contract views:
 - the `QUOTE` token, showing the same ERC-20 state; and
 - the `FxSpotTrade`, showing its fixed configuration and the latest trade's ID,
   lifecycle phase, and economic terms. Earlier records remain available through
-  `getTrade(tradeId)`; the live XML view follows the latest trade.
+  `getTrade(tradeId)` and `statePartXmlTemplate(partId)`. Start with part 0 to
+  discover all assigned IDs through `LastTradeId`. The main view includes
+  an `OpenTrades` list with the pending trade's part ID, empty after settlement
+  or cancellation.
 
 For the trade instance view, the lifecycle phases are:
 
@@ -939,6 +944,18 @@ and the new amounts and text. The ID is `"2"` on the direct settlement path, or
 `"3"` if the optional cancellation and replacement were performed. Party A holds
 2 BASE and 7.78 QUOTE; Party B holds 3 BASE and 2.22 QUOTE. Both exact allowances
 are again fully consumed.
+
+Read the index and both trades at the **same block**. Part 0 contains
+`LastTradeId` and `OpenTrades`. Every ID from 1 through `LastTradeId` has a
+part, including canceled trades. Each part retains its own terms even after
+the next inception. A block before a trade's inception has no part for that ID.
+
+```bash
+BLOCK=$(cast block-number --rpc-url "$RPC_URL")
+for ID in 0 "$TRADE_ID" "$SECOND_TRADE_ID"; do
+  curl -fsS "http://localhost:8080/xml/part?contract=$TRADE&partid=$ID&block=$BLOCK"
+done
+```
 
 The latest getters and both historical records can be queried independently:
 

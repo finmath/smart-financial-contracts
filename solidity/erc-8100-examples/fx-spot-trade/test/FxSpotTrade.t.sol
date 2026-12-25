@@ -97,6 +97,47 @@ contract FxSpotTradeTest {
         }
     }
 
+    function testPartZeroIsAnIndexBeforeAndAfterInception() public {
+        bytes32 index = keccak256(bytes(trade.statePartXmlTemplate(0)));
+        require(keccak256(bytes(trade.lastTradeId())) == keccak256("0"), "empty index");
+        require(trade.openTradeIds().length == 0, "unexpected open trade");
+        _incept();
+        require(keccak256(bytes(trade.statePartXmlTemplate(1))) != index, "missing trade view");
+        require(keccak256(bytes(trade.openTradeIds()[0])) == keccak256("1"), "open trade");
+        _confirm();
+        require(keccak256(bytes(trade.statePartXmlTemplate(0))) == index, "index template changed");
+        require(keccak256(bytes(trade.lastTradeId())) == keccak256("1"), "settled id lost");
+        require(trade.openTradeIds().length == 0, "settled trade listed");
+        vm.expectRevert(abi.encodeWithSelector(FxSpotTrade.UnknownPart.selector, 0));
+        trade.tradeIdByPartId(0);
+    }
+
+    function testTradePartsRejectUnknownIdsAndOtherNamespaces() public {
+        vm.expectRevert(abi.encodeWithSelector(FxSpotTrade.UnknownPart.selector, 1));
+        trade.statePartXmlTemplate(1);
+        _incept();
+        uint256 reserved = trade.PART_NAMESPACE_SIZE();
+        for (uint256 i; i < 3; ++i) {
+            uint256 partId = [uint256(2), reserved, reserved + 1][i];
+            vm.expectRevert(abi.encodeWithSelector(FxSpotTrade.UnknownPart.selector, partId));
+            trade.statePartXmlTemplate(partId);
+            vm.expectRevert(abi.encodeWithSelector(FxSpotTrade.UnknownPart.selector, partId));
+            trade.phaseByPartId(partId);
+        }
+    }
+
+    function testMultiDigitTradePartsRemainAddressableAfterReuse() public {
+        for (uint256 i = 1; i <= 11; ++i) {
+            string memory id = _incept();
+            require(keccak256(bytes(trade.tradeIdByPartId(i))) == keccak256(bytes(id)), "part id");
+            vm.prank(PARTY_A);
+            trade.cancelTrade(id, PARTY_A, PARTY_B, "terms", POSITION, PAYMENT, "settlement");
+        }
+        require(trade.phaseByPartId(10) == FxSpotTrade.Phase.Canceled, "part 10");
+        require(keccak256(bytes(trade.lastTradeId())) == keccak256("11"), "last canceled id lost");
+        require(trade.openTradeIds().length == 0, "canceled trade listed");
+    }
+
     function testInceptionStoresExactTermsAndEmitsEvent() public {
         vm.expectEmit(true, true, false, true, address(trade));
         emit TradeIncepted(PARTY_A, PARTY_B, "1", "terms", POSITION, PAYMENT, "settlement");

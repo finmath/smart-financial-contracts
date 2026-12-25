@@ -114,6 +114,12 @@ class FXSpotTradeDemoTest {
             // This isolated Anvil mines one block per transaction.
             long settled = result.confirmation().getBlockNumber().longValueExact();
             assertXmlBlocks(transcript, result.trade(), settled - 2, settled - 1, settled);
+            String index = "/xml/part?contract=" + result.trade() + "&partid=0&block=";
+            assertTrue(transcript.contains(index + (settled - 2)));
+            assertTrue(transcript.contains(index + (settled - 1)));
+            assertTrue(transcript.contains(index + settled));
+            assertTrue(transcript.contains("/xml/part?contract=" + result.trade()
+                    + "&partid=" + result.tradeId() + "&block=" + settled));
             assertXmlBlocks(transcript, result.baseToken(), settled - 6, settled - 3, settled);
             assertXmlBlocks(transcript, result.quoteToken(), settled - 6, settled - 3, settled);
         }

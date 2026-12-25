@@ -158,6 +158,7 @@ public final class FXSpotTradeDemo {
             printXml(out, "Trade created", trade, created);
             printXml(out, "Trade incepted", trade, inception);
             printXml(out, "Trade settled", trade, confirmation);
+            printTradeParts(out, trade, tradeId, created, inception, confirmation);
             printXml(out, "BASE funded", base, funded);
             printXml(out, "BASE approved", base, approved);
             printXml(out, "BASE settled", base, confirmation);
@@ -170,6 +171,16 @@ public final class FXSpotTradeDemo {
 
     private static void printXml(PrintStream out, String label, String contract, TransactionReceipt receipt) {
         out.printf("%-15s http://localhost:8080/xml?contract=%s&block=%s%n", label, contract, receipt.getBlockNumber());
+    }
+
+    static void printTradeParts(PrintStream out, String trade, String tradeId, TransactionReceipt created,
+            TransactionReceipt inception, TransactionReceipt confirmation) {
+        String parts = "http://localhost:8080/xml/part?contract=" + trade + "&partid=";
+        String index = parts + "0&block=";
+        out.println("Index (empty)   " + index + created.getBlockNumber());
+        out.println("Index (open)    " + index + inception.getBlockNumber());
+        out.println("Index (settled) " + index + confirmation.getBlockNumber());
+        out.printf("Trade %s part    %s%s&block=%s%n", tradeId, parts, tradeId, confirmation.getBlockNumber());
     }
 
     static String inceptedTradeId(TransactionReceipt inception, String trade) {

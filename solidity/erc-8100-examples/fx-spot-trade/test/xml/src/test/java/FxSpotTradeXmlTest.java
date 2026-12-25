@@ -65,7 +65,7 @@ class FxSpotTradeXmlTest {
             "inceptor()(address)", "partyA()(address)", "partyB()(address)",
             "baseToken()(address)", "quoteToken()(address)", "settlementRouter()(address)",
             "position()(int256)", "paymentAmount()(int256)", "tradeData()(string)",
-            "initialSettlementData()(string)");
+            "initialSettlementData()(string)", "openTradeIds()(string[])");
     private static final Path ROOT = Path.of(System.getProperty("demo.root")).normalize();
     private static Process anvil;
     private static Web3j web3;
@@ -135,6 +135,11 @@ class FxSpotTradeXmlTest {
         String raw = call(trade, "stateXmlTemplate", Utf8String.class).toString();
         assertEquals(Files.readString(ROOT.resolve("../../smart-product-framework/products/fx-spot-trade/resources/fx-spot-trade-template.xml")), raw);
         validateTemplate(raw);
+        String indexTemplate = (String) call(trade, "statePartXmlTemplate", List.of(new Uint256(0)), Utf8String.class);
+        assertEquals(Files.readString(ROOT.resolve(
+                "../../smart-product-framework/products/fx-spot-trade/resources/fx-spot-trade-index-template.xml")),
+                indexTemplate);
+        validator.validate(indexTemplate);
         BigInteger createdBlock = block();
         String createdXml = checkRendered(trade, createdBlock, 0, "", ZERO_ADDRESS,
                 BigInteger.ZERO, BigInteger.ZERO, "", "");
@@ -143,7 +148,11 @@ class FxSpotTradeXmlTest {
         List<Type> terms = List.of(new Address(inceptor), new Address(counterparty), new Utf8String(TERMS),
                 new Int256(position), new Int256(payment), new Utf8String(SETTLEMENT));
         send(inceptor, trade, "inceptTrade", terms);
-        checkRendered(trade, block(), 1, "1", inceptor, position, payment, TERMS, SETTLEMENT);
+        BigInteger inception = block();
+        checkRendered(trade, inception, 1, "1", inceptor, position, payment, TERMS, SETTLEMENT);
+        String partTemplate = (String) call(trade, "statePartXmlTemplate", List.of(new Uint256(1)), Utf8String.class);
+        assertEquals(Files.readString(ROOT.resolve("../../smart-product-framework/products/fx-spot-trade/resources/fx-spot-trade-part-template.xml")), partTemplate);
+        validator.validate(partTemplate);
         assertEquals(createdXml, renderer.render(trade, createdBlock), "Historical snapshot changed");
         send(counterparty, trade, "confirmTrade", prepend("1", terms));
         checkRendered(trade, block(), 2, "1", inceptor, position, payment, TERMS, SETTLEMENT);
@@ -152,12 +161,26 @@ class FxSpotTradeXmlTest {
         assertEquals(initialBase.subtract(position), balance(base, counterparty));
         assertEquals(initialQuote.subtract(payment), balance(quote, counterparty));
 
-        List<Type> reversed = List.of(new Address(counterparty), new Address(inceptor), new Utf8String(TERMS),
-                new Int256(position.negate()), new Int256(payment.negate()), new Utf8String(SETTLEMENT));
+        String otherTerms = "Second trade & different terms";
+        String otherSettlement = "Different settlement data";
+        List<Type> reversed = List.of(new Address(counterparty), new Address(inceptor), new Utf8String(otherTerms),
+                new Int256(position.negate()), new Int256(payment.negate()), new Utf8String(otherSettlement));
         send(counterparty, trade, "inceptTrade", reversed);
-        checkRendered(trade, block(), 1, "2", counterparty, position.negate(), payment.negate(), TERMS, SETTLEMENT);
+        BigInteger secondInception = block();
+        checkRendered(trade, secondInception, 1, "2", counterparty, position.negate(), payment.negate(),
+                otherTerms, otherSettlement);
         send(counterparty, trade, "cancelTrade", prepend("2", reversed));
-        checkRendered(trade, block(), 3, "2", counterparty, position.negate(), payment.negate(), TERMS, SETTLEMENT);
+        checkRendered(trade, block(), 3, "2", counterparty, position.negate(), payment.negate(),
+                otherTerms, otherSettlement);
+        checkPart(trade, inception, 1, 1, inceptor, position, payment, TERMS, SETTLEMENT);
+        checkPart(trade, block(), 1, 2, inceptor, position, payment, TERMS, SETTLEMENT);
+        checkPart(trade, block(), 2, 3, counterparty, position.negate(), payment.negate(),
+                otherTerms, otherSettlement);
+        // Discover the records solely from part zero, with every request pinned to the same block.
+        checkIndex(trade, createdBlock, 0, List.of());
+        checkIndex(trade, inception, 1, List.of("1"));
+        checkIndex(trade, secondInception, 2, List.of("2"));
+        checkIndex(trade, block(), 2, List.of());
         assertEquals(initialBase.add(position), balance(base, inceptor));
         assertEquals(initialQuote.add(payment), balance(quote, inceptor));
     }
@@ -205,13 +228,61 @@ class FxSpotTradeXmlTest {
             if (e.hasAttributeNS(EVM, "call")) { calls.add(e.getAttributeNS(EVM, "call")); count++; }
         }
         assertEquals(CALLS, calls);
-        assertEquals(12, count);
+        assertEquals(CALLS.size(), count);
         Element docs = (Element) doc.getElementsByTagNameNS(ENVELOPE, "ProductDocumentationTemplate").item(0);
         String prefix = "data:application/xslt+xml;base64,";
         assertTrue(docs.getAttribute("href").startsWith(prefix));
         byte[] stylesheet = Base64.getDecoder().decode(docs.getAttribute("href").substring(prefix.length()));
         assertArrayEquals(Files.readAllBytes(ROOT.resolve("../../smart-product-framework/products/fx-spot-trade/resources/fx-spot-trade-documentation.xslt")), stylesheet);
         assertEquals("keccak256-" + Numeric.toHexString(Hash.sha3(stylesheet)), docs.getAttribute("integrity"));
+    }
+
+    private static void checkIndex(String trade, BigInteger block, int expectedLast, List<String> expectedOpen)
+            throws Exception {
+        String xml = renderer.render(trade, block, BigInteger.ZERO);
+        validator.validate(xml);
+        Document index = parse(xml);
+        Element root = index.getDocumentElement();
+        assertEquals("FxSpotTradeIndex", root.getLocalName());
+        assertEquals(FX, root.getNamespaceURI());
+        assertEquals(block.toString(), root.getAttributeNS(EVM, "block-number"));
+        assertEquals(trade.toLowerCase(), root.getAttributeNS(EVM, "contract-address").toLowerCase());
+        assertEquals("31391", root.getAttributeNS(EVM, "chain-id"));
+        assertEquals(0, index.getElementsByTagNameNS(FX, "Terms").getLength());
+        assertEquals(0, index.getElementsByTagNameNS(FX, "Lifecycle").getLength());
+        var open = index.getElementsByTagNameNS(FX, "PartId");
+        assertEquals(expectedOpen.size(), open.getLength());
+        for (int i = 0; i < open.getLength(); i++) {
+            assertEquals(expectedOpen.get(i), open.item(i).getTextContent());
+        }
+        BigInteger last = new BigInteger(text(index, "LastTradeId"));
+        assertEquals(BigInteger.valueOf(expectedLast), last);
+        for (BigInteger id = BigInteger.ONE; id.compareTo(last) <= 0; id = id.add(BigInteger.ONE)) {
+            Document part = parse(renderer.render(trade, block, id));
+            assertEquals(id.toString(), text(part, "TradeId"));
+            assertEquals(expectedOpen.contains(id.toString()), "1".equals(text(part, "Phase")));
+            for (String shared : List.of("SettlementRouter", "Parties", "Tokens")) {
+                assertEquals(text(index, shared), text(part, shared));
+            }
+        }
+    }
+
+    private static void checkPart(String trade, BigInteger block, int id, int phase, String inceptor,
+            BigInteger position, BigInteger payment, String terms, String settlement) throws Exception {
+        String xml = renderer.render(trade, block, BigInteger.valueOf(id));
+        validator.validate(xml);
+        Document doc = parse(xml);
+        assertEquals(block.toString(), doc.getDocumentElement().getAttributeNS(EVM, "block-number"));
+        assertEquals(trade.toLowerCase(), doc.getDocumentElement().getAttributeNS(EVM, "contract-address").toLowerCase());
+        assertEquals(Integer.toString(id), text(doc, "TradeId"));
+        assertEquals(Integer.toString(phase), text(doc, "Phase"));
+        assertEquals(inceptor.toLowerCase(), text(doc, "Inceptor").toLowerCase());
+        assertEquals(position.toString(), text(doc, "Position"));
+        assertEquals(payment.toString(), text(doc, "PaymentAmount"));
+        assertEquals(terms, text(doc, "TradeData"));
+        assertEquals(settlement, text(doc, "InitialSettlementData"));
+        assertEquals(0, doc.getElementsByTagNameNS("urn:hostile", "Injected").getLength());
+        assertEquals(0, doc.getElementsByTagNameNS(FX, "OpenTrades").getLength());
     }
 
     private static String checkRendered(String trade, BigInteger block, int phase, String id,
@@ -229,6 +300,9 @@ class FxSpotTradeXmlTest {
         assertEquals(trade.toLowerCase(), envelope.getAttributeNS(EVM, "contract-address").toLowerCase());
         assertEquals("31391", envelope.getAttributeNS(EVM, "chain-id"));
         assertEquals(id, text(doc, "TradeId"));
+        assertEquals(1, doc.getElementsByTagNameNS(FX, "OpenTrades").getLength());
+        assertEquals(phase == 1 ? 1 : 0, doc.getElementsByTagNameNS(FX, "Trade").getLength());
+        if (phase == 1) assertEquals(id, text(doc, "PartId"));
         assertEquals(Integer.toString(phase), text(doc, "Phase"));
         assertEquals(inceptor.toLowerCase(), text(doc, "Inceptor").toLowerCase());
         assertEquals(position.toString(), text(doc, "Position"));

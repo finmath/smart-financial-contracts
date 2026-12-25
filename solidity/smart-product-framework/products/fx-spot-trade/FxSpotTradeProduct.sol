@@ -67,6 +67,6 @@ contract FxSpotTradeProduct is FxSpotTrade, AbstractProduct {
     }
 
     function _termsProfile() internal pure override returns (ProductLib.TermsProfile memory) {
-        return ProductLib.TermsProfile({name: "FxSpotTradeState", version: "1.1.0", namespaceURI: "urn:example:fx-spot-trade"});
+        return ProductLib.TermsProfile({name: "FxSpotTradeState", version: "1.2.0", namespaceURI: "urn:example:fx-spot-trade"});
     }
 }

@@ -6,7 +6,10 @@ import {TradeAuthorizable} from "@finmath.net/sdc/contracts/TradeAuthorizable.so
 import {TradeIdGenerator} from "@finmath.net/sdc/contracts/TradeIdGenerator.sol";
 import "./ERC20PvPSettlementRouter.sol";
 import {FxSpotTradeXml} from "./FxSpotTradeXml.sol";
-import {IXMLRepresentableState} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
+import {
+    IXMLRepresentableState,
+    IXMLRepresentableStatePart
+} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 
 /**
  * @title FX Spot Trade
@@ -20,7 +23,13 @@ import {IXMLRepresentableState} from "@finmath.net/representable-contract-state/
  *      Only one trade may be pending. Operator approvals cover future trades on
  *      this instance until revoked; ERC-20 spending approval remains separate.
  */
-contract FxSpotTrade is ISDCTrade, IXMLRepresentableState, TradeAuthorizable, TradeIdGenerator {
+contract FxSpotTrade is
+    ISDCTrade,
+    IXMLRepresentableState,
+    IXMLRepresentableStatePart,
+    TradeAuthorizable,
+    TradeIdGenerator
+{
     enum Phase {
         Created,
         Incepted,
@@ -36,7 +45,13 @@ contract FxSpotTrade is ISDCTrade, IXMLRepresentableState, TradeAuthorizable, Tr
     error TermsMismatch();
     error TerminationNotSupported();
     error UnknownTrade();
+    error UnknownPart(uint256 partId);
+    error TradeIdSpaceExhausted();
     error ReentrantCall();
+
+    uint256 private constant PART_ID_DIGITS = 64;
+    /// @notice Part IDs are namespace * 10^64 + local ID. Part 0 indexes trades 1..lastTradeId.
+    uint256 public constant PART_NAMESPACE_SIZE = 10 ** PART_ID_DIGITS;
 
     IERC20RouterToken public immutable baseToken;
     IERC20RouterToken public immutable quoteToken;
@@ -175,6 +190,8 @@ contract FxSpotTrade is ISDCTrade, IXMLRepresentableState, TradeAuthorizable, Tr
         _beforeInception(tradeData_);
 
         id = _newTradeId();
+        // TradeIdGenerator emits canonical positive decimal strings.
+        if (bytes(id).length > PART_ID_DIGITS) revert TradeIdSpaceExhausted();
         Trade storage trade = trades[id];
         trade.inceptor = inceptor_;
         trade.position = position_;
@@ -323,6 +340,62 @@ contract FxSpotTrade is ISDCTrade, IXMLRepresentableState, TradeAuthorizable, Tr
         override
     {
         revert TerminationNotSupported();
+    }
+
+    /// @notice Only an incepted trade is open. Its decimal ID is also its ERC-8100 part ID.
+    function openTradeIds() external view returns (string[] memory ids) {
+        if (phase() != Phase.Incepted) return new string[](0);
+        ids = new string[](1);
+        ids[0] = tradeId;
+    }
+
+    /// @notice Inclusive upper bound of the contiguous trade parts, or "0" before inception.
+    function lastTradeId() external view returns (string memory) {
+        return bytes(tradeId).length == 0 ? "0" : tradeId;
+    }
+
+    /// @notice Part 0 is the index. Positive IDs select a retained trade, including terminal trades.
+    function statePartXmlTemplate(uint256 partId) external view override returns (string memory) {
+        if (partId == 0) return FxSpotTradeXml.indexTemplate();
+        tradeIdByPartId(partId);
+        return FxSpotTradeXml.partTemplate();
+    }
+
+    /// @dev The renderer supplies the same $partId to every trade-specific binding.
+    function tradeIdByPartId(uint256 partId) public view returns (string memory id) {
+        if (partId == 0 || partId >= PART_NAMESPACE_SIZE) revert UnknownPart(partId);
+        uint256 digits;
+        for (uint256 n = partId; n != 0; n /= 10) ++digits;
+        bytes memory decimal = new bytes(digits);
+        for (uint256 n = partId; n != 0; n /= 10) {
+            decimal[--digits] = bytes1(uint8(48 + n % 10));
+        }
+        id = string(decimal);
+        if (trades[id].phase == Phase.Created) revert UnknownPart(partId);
+    }
+
+    function phaseByPartId(uint256 partId) external view returns (Phase) {
+        return trades[tradeIdByPartId(partId)].phase;
+    }
+
+    function inceptorByPartId(uint256 partId) external view returns (address) {
+        return trades[tradeIdByPartId(partId)].inceptor;
+    }
+
+    function positionByPartId(uint256 partId) external view returns (int256) {
+        return trades[tradeIdByPartId(partId)].position;
+    }
+
+    function paymentAmountByPartId(uint256 partId) external view returns (int256) {
+        return trades[tradeIdByPartId(partId)].paymentAmount;
+    }
+
+    function tradeDataByPartId(uint256 partId) external view returns (string memory) {
+        return trades[tradeIdByPartId(partId)].tradeData;
+    }
+
+    function initialSettlementDataByPartId(uint256 partId) external view returns (string memory) {
+        return trades[tradeIdByPartId(partId)].initialSettlementData;
     }
 
     /**

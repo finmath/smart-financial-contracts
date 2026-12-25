@@ -177,6 +177,7 @@ public final class FxSpotTradeFrameworkDemo {
             out.println("  Created     " + xml + creation.getBlockNumber());
             out.println("  Incepted    " + xml + inception.getBlockNumber());
             out.println("  Settled     " + xml + confirmation.getBlockNumber());
+            FXSpotTradeDemo.printTradeParts(out, product, tradeId, creation, inception, confirmation);
             out.printf("  Trade HTML  %s/transform?contract=%s&block=%s&xslt=web3://%s:%s/content%n",
                     renderer, product, confirmation.getBlockNumber(), document, chain.chainId());
         }

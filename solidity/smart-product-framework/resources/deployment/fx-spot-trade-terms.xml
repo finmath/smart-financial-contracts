@@ -22,4 +22,9 @@
     <TradeData evmstate:call="tradeData()(string)" evmstate:format="string"/>
     <InitialSettlementData evmstate:call="initialSettlementData()(string)" evmstate:format="string"/>
   </Terms>
+  <OpenTrades evmstate:call="openTradeIds()(string[])" evmstate:item-element="Trade">
+    <Trade>
+      <PartId evmstate:item-field="0" evmstate:format="string"/>
+    </Trade>
+  </OpenTrades>
 </FxSpotTrade>

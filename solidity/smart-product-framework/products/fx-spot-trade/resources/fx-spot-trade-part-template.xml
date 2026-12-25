@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FxSpotTrade xmlns="urn:example:fx-spot-trade" xmlns:evmstate="urn:evm:state:1.0"
+    evmstate:chain-id="" evmstate:contract-address="" evmstate:block-number="">
+  <SettlementRouter evmstate:call="settlementRouter()(address)" evmstate:format="address"/>
+  <Lifecycle>
+    <TradeId evmstate:args="$partId" evmstate:call="tradeIdByPartId(uint256)(string)" evmstate:format="string"/>
+    <Phase evmstate:args="$partId" evmstate:call="phaseByPartId(uint256)(uint8)" evmstate:format="decimal"/>
+    <Inceptor evmstate:args="$partId" evmstate:call="inceptorByPartId(uint256)(address)" evmstate:format="address"/>
+  </Lifecycle>
+  <Parties>
+    <Party role="A" evmstate:call="partyA()(address)" evmstate:format="address"/>
+    <Party role="B" evmstate:call="partyB()(address)" evmstate:format="address"/>
+  </Parties>
+  <Tokens>
+    <Token role="base" evmstate:call="baseToken()(address)" evmstate:format="address"/>
+    <Token role="quote" evmstate:call="quoteToken()(address)" evmstate:format="address"/>
+  </Tokens>
+  <Terms view="inceptor">
+    <Position token="base" unit="smallest-token-unit"
+        evmstate:args="$partId" evmstate:call="positionByPartId(uint256)(int256)" evmstate:format="decimal"/>
+    <PaymentAmount token="quote" unit="smallest-token-unit"
+        evmstate:args="$partId" evmstate:call="paymentAmountByPartId(uint256)(int256)" evmstate:format="decimal"/>
+    <TradeData evmstate:args="$partId" evmstate:call="tradeDataByPartId(uint256)(string)" evmstate:format="string"/>
+    <InitialSettlementData evmstate:args="$partId" evmstate:call="initialSettlementDataByPartId(uint256)(string)" evmstate:format="string"/>
+  </Terms>
+</FxSpotTrade>

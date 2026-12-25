@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FxSpotTradeIndex xmlns="urn:example:fx-spot-trade" xmlns:evmstate="urn:evm:state:1.0"
+    evmstate:chain-id="" evmstate:contract-address="" evmstate:block-number="">
+  <SettlementRouter evmstate:call="settlementRouter()(address)" evmstate:format="address"/>
+  <Parties>
+    <Party role="A" evmstate:call="partyA()(address)" evmstate:format="address"/>
+    <Party role="B" evmstate:call="partyB()(address)" evmstate:format="address"/>
+  </Parties>
+  <Tokens>
+    <Token role="base" evmstate:call="baseToken()(address)" evmstate:format="address"/>
+    <Token role="quote" evmstate:call="quoteToken()(address)" evmstate:format="address"/>
+  </Tokens>
+  <LastTradeId evmstate:call="lastTradeId()(string)" evmstate:format="string"/>
+  <OpenTrades evmstate:call="openTradeIds()(string[])" evmstate:item-element="Trade">
+    <Trade>
+      <PartId evmstate:item-field="0" evmstate:format="string"/>
+    </Trade>
+  </OpenTrades>
+</FxSpotTradeIndex>
