@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import "./ITextResource.sol";
+import {ITextResource} from "@finmath.net/representable-contract-state/contracts/ITextResource.sol";
 import {SSTORE2} from "solady/src/utils/SSTORE2.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";

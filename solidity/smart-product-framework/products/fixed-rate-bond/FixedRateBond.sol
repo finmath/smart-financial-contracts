@@ -8,10 +8,10 @@ import {
     InvalidAmount, InvalidCouponPeriod, InvalidCouponFrequency
 } from "./FixedRateBondSpec.sol";
 import {IProductDefinitionRegistry} from "../../base/productDefinitionRegistry/IProductDefinitionRegistry.sol";
-import {ITextResource} from "../../base/erc8100/ITextResource.sol";
+import {ITextResource} from "@finmath.net/representable-contract-state/contracts/ITextResource.sol";
 import {FixedRateBondCouponSettlement, CouponPaymentStatus, CouponSettlement} from "./FixedRateBondCouponSettlement.sol";
 import {AbstractProduct} from "../../base/products/AbstractProduct.sol";
-import {IRepresentableStateVersioned} from "../../base/erc8100/IRepresentableState.sol";
+import {IRepresentableStateVersioned} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 import {BondSettlementModules, IPaymentOracleConfiguration, IVersionedPaymentOracleConfiguration} from "./BondSettlementModules.sol";
 import {CommonDeploymentParams} from "../../base/productFactories/ProductDeploymentTypes.sol";
 

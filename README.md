@@ -13,17 +13,20 @@ compiler and dependency configurations for each package.
 | Smart Product Framework and demo implementations | [`solidity/smart-product-framework/`](solidity/smart-product-framework/README.md) | `cd solidity/smart-product-framework && npm ci && npm test` |
 | Fixed-rate bond with local demo adapters | [`solidity/smart-product-framework/products/fixed-rate-bond/`](solidity/smart-product-framework/products/fixed-rate-bond/README.md) | Included in the framework tests |
 | Original ERC-8100 bond and interest-rate-swap demos | [`solidity/legacy/smart-product-framework/`](solidity/legacy/smart-product-framework/README.md) | `cd solidity/legacy/smart-product-framework && npm ci && forge test` |
-| FX Spot Trade demo | [`solidity/erc-8100-examples/fx-spot-trade/`](solidity/erc-8100-examples/fx-spot-trade/README.md) | `cd solidity/erc-8100-examples/fx-spot-trade && forge test` |
+| FX Spot Trade demo | [`solidity/erc-8100-examples/fx-spot-trade/`](solidity/erc-8100-examples/fx-spot-trade/README.md) | `cd solidity/erc-8100-examples/fx-spot-trade && npm ci && forge test` |
 | Java valuation oracle, derivative models, XML schemas and demos | [`src/`](src/), [`pom.xml`](pom.xml) | Java 17: `mvn clean verify` |
 | Derivative service frontend | [`frontend/`](frontend/) | `cd frontend && npm ci && npm run build` |
 | Derivative contracts | [`solidity/smart-derivative-contract/`](solidity/smart-derivative-contract/README.md) | `cd solidity/smart-derivative-contract && npm ci --ignore-scripts && npm test` |
 | Legacy DvP, smart bond, original framework and FX swap | [Legacy guide](solidity/legacy/README.md) | Separate historical builds |
 | ERC-6123 interfaces and reference implementations | [`solidity/ercs/erc-6123/`](solidity/ercs/erc-6123/README.md) | `cd solidity/ercs/erc-6123 && npm ci && npm test` |
 | ERC-7573, ERC-8087 and ERC-8100 reference contracts | [ERC index and compatibility notes](solidity/ercs/README.md) | Reference material |
-| Standalone ERC-8100 rendering examples | [Example guide](solidity/erc-8100-examples/README.md) | Solidity 0.8.30 |
+| Standalone ERC-8100 rendering examples | [Example guide](solidity/erc-8100-examples/README.md) | `cd solidity/erc-8100-examples/standalone && npm ci && npm run build` (solc 0.8.30) |
 | Existing project documentation | [`src/site/markdown/`](src/site/markdown/index.md) | `mvn site` |
 
-The framework is an independent Node package. It does not change the existing Maven
+The framework is an independent Node package that uses the
+[published ERC-6123, ERC-7573 and ERC-8100 dependencies](solidity/smart-product-framework/README.md#source-dependencies).
+The reference snapshots in `solidity/ercs/` have independent builds.
+The framework does not change the existing Maven
 project, Java package names, service endpoints, frontend paths or published Maven
 coordinates (`net.finmath:finmath-smart-derivative-contract`). Existing Docker image
 names and the [published documentation](https://www.finmath.net/smart-financial-contracts/)

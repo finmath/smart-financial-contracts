@@ -54,10 +54,11 @@ dependency on the examples. The FX template generator and the XML and XSLT
 sources now live with the product. Regenerate from the product directory
 with `python3 scripts/generate-xml-template.py`.
 
-The FX trade and demonstration token now import the same
-[IXMLRepresentableState](../../solidity/smart-product-framework/base/erc8100/IRepresentableState.sol)
-declaration. Code that refers to the interface by its fully qualified artifact
-name should use `base/erc8100/IRepresentableState.sol:IXMLRepresentableState`.
+The FX trade and demonstration token import `IXMLRepresentableState` from
+`@finmath.net/representable-contract-state/contracts/IRepresentableState.sol`.
+Run `npm ci` in the FX demo before using Forge. Hardhat builds both ERC-8100
+interface files from npm. The fully qualified artifact name for the XML
+interface is now `@finmath.net/representable-contract-state/contracts/IRepresentableState.sol:IXMLRepresentableState`.
 Regenerate artifacts and any path-based library links after moving a checkout.
 Existing deployments keep their original bytecode.
 
@@ -67,12 +68,35 @@ configuration. Preserve the directory links described in the
 [legacy guide](../../solidity/legacy/README.md) lists the separate Foundry builds
 and the retained historical resources.
 
+## Moving Solidity sources to another project
+
+The [framework](../../solidity/smart-product-framework/README.md#source-dependencies)
+declares the three ERC packages as production dependencies. If you move
+`base/` and `products/` as source, preserve their relative layout, Solidity
+imports and the framework's OpenZeppelin and Solady requirements.
+
+Check older callers in the receiving project before replacing their SDC
+dependency. For example, contracts implementing the 0.8.0 trade signatures can
+keep that version through an npm alias. In the receiving package directory, run
+
+```sh
+npm install --save-exact '@finmath.net/sdc-legacy@npm:@finmath.net/sdc@0.8.0'
+```
+
+Change only those older imports to `@finmath.net/sdc-legacy/contracts/...`.
+The new products use the regular package names. Install their dependencies with
+
+```sh
+npm install --save-prod --save-exact @finmath.net/sdc@0.10.0 @finmath.net/dvp@0.10.0 \
+  @finmath.net/representable-contract-state@0.4.0
+```
+
+Regenerate event decoders for the indexed ERC-7573 events and retain the old
+ABI for existing deployments.
+
 ## Before publishing the framework
 
-The base and products share a private npm package. Before releasing it, replace
-the local SDC dependency with a published version containing `TradeAuthorizable`
-and `TradeIdGenerator`. Declare all Solidity imports required by consumers,
-including the SDC and DvP packages, as installable dependencies. Review the
+The base and products share a private npm package. Review the
 bond's dependency on `demo/DemoAssetLocking.sol` before excluding demo files.
 Limit the package contents to the intended sources, resources, client and
 notices. Install a packed tarball in a clean consumer project and compile both
@@ -81,14 +105,15 @@ products without access to this repository.
 ## Build and validation
 
 Use Java 17 for the root Maven project, Node.js 22.13 or newer for the framework
-and frontend, Node.js 16 for the legacy Solidity package, and Foundry 1.5.0 for
-the standalone demos.
+and frontend, Node.js 16 for the legacy Solidity package, Foundry 1.5.0 for
+the FX demo and native solc 0.8.30 for the standalone templates.
 
 ```sh
 mvn clean verify
 (cd solidity/smart-product-framework && npm ci && npm test)
 (cd solidity/legacy/smart-product-framework && npm ci && forge test)
-(cd solidity/erc-8100-examples/fx-spot-trade && forge test)
+(cd solidity/erc-8100-examples/fx-spot-trade && npm ci && forge test)
+(cd solidity/erc-8100-examples/standalone && npm ci && npm run build)
 (cd frontend && npm ci && npm run build)
 (cd solidity/smart-derivative-contract && npm ci --ignore-scripts && npm test)
 ```

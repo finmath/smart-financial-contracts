@@ -1,0 +1,13 @@
+{
+  "name": "@finmath.net/erc-8100-examples",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "solc --via-ir --optimize --evm-version paris --bin --overwrite -o out @finmath.net/=node_modules/@finmath.net/ @openzeppelin/=node_modules/@openzeppelin/ solady/=node_modules/solady/src/ node_modules/@finmath.net/representable-contract-state/contracts/TextResource.sol *.sol Web3Include/*.sol"
+  },
+  "devDependencies": {
+    "@finmath.net/representable-contract-state": "0.4.0",
+    "@openzeppelin/contracts": "5.0.2",
+    "solady": "0.1.26"
+  }
+}

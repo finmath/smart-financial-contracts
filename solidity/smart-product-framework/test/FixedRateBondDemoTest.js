@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { AbiCoder, keccak256, toUtf8Bytes, ZeroAddress, ZeroHash } from "ethers";
+import { AbiCoder, hexlify, keccak256, toUtf8Bytes, ZeroAddress, ZeroHash } from "ethers";
 import {
     advanceTo, DEMO_DATES, deployFixedRateBondDemo, encodeBondPayload, encodeBondTradeData, eventArgs, outcomeKeys, utc
 } from "./helpers/fixedRateBondDemo.js";
@@ -764,6 +764,22 @@ describe("FixedRateBond with local demo integrations", function () {
         expect(await bond.positionState()).to.equal(POSITION.outstanding);
         expect(await token.balanceOf(buyer.address)).to.equal(3n);
     });
+
+    for (const [success, event] of [[true, "TokenClaimed"], [false, "TokenReclaimed"]]) {
+        it(`filters coupon ${event} by the ERC-7573 transfer ID`, async function () {
+            const { ethers, bond, payment } = f;
+            await issueAndSettle();
+            await advanceTo(ethers, DEMO_DATES.firstCoupon);
+            const { id, keys, payer } = await startCoupon(0);
+            if (success) await payment.connect(payer).approvePayment(id);
+            const key = success ? keys.success : keys.failure;
+            const receipt = await (await payment.settle(id, success, key)).wait();
+            const logs = await bond.queryFilter(bond.filters[event](id), receipt.blockNumber, receipt.blockNumber);
+            expect(logs).to.have.length(1);
+            expect(logs[0].args.id).to.equal(id);
+            expect(logs[0].args.key).to.equal(hexlify(key));
+        });
+    }
 
     it("authenticates coupon callbacks and keys, and exposes the retained one-attempt coupon limitation", async function () {
         const { ethers, issuer, buyer, outsider, operator, bond, payment, cash } = f;

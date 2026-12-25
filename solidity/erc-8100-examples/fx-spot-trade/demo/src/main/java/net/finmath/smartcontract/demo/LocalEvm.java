@@ -61,6 +61,9 @@ final class LocalEvm implements AutoCloseable {
         if (!Files.isRegularFile(root.resolve("foundry.toml"))) {
             throw new IllegalArgumentException("Not an FX Spot Foundry project: " + root);
         }
+        if (!Files.isDirectory(root.resolve("node_modules/@finmath.net"))) {
+            throw new IOException("Missing FX contract dependencies. Run npm ci in " + root);
+        }
         Path logs = Files.createDirectories(root.resolve("demo/target"));
         Path buildLog = logs.resolve("forge-build.log");
         Process build = new ProcessBuilder("forge", "build").directory(root.toFile())

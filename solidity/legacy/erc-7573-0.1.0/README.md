@@ -5,8 +5,8 @@
 Transfer identifiers and participant addresses are indexed for log filtering.
 Amounts and key material remain in the event data. Event consumers must use the
 ABI matching the deployment; indexing changes the topic/data layout.
-The framework's separately published `@finmath.net/dvp` dependency retains its
-event ABI until a release containing these annotations is installed.
+The maintained framework uses the indexed events from
+[`@finmath.net/dvp@0.10.0`](https://www.npmjs.com/package/@finmath.net/dvp/v/0.10.0).
 
 ### Provided Contracts and Tests
 

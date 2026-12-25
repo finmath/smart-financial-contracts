@@ -4,7 +4,7 @@ pragma solidity ^0.8.19;
 import {
     IXMLRepresentableStateVersionedHashed,
     IXMLRepresentableState, IRepresentableStateVersioned, IRepresentableStateHashed     // needed for @inheritdoc
-} from "../../ercs/erc-8100/contracts/IRepresentableState.sol";
+} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 
 
 /**

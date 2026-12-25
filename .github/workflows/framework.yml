@@ -74,6 +74,13 @@ jobs:
         working-directory: solidity/erc-8100-examples/fx-spot-trade
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: solidity/erc-8100-examples/fx-spot-trade/package-lock.json
+      - name: Install FX contract dependencies
+        run: npm ci
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
         with:

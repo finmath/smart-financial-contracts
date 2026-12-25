@@ -5,7 +5,7 @@ import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {IProductSchemas} from "../../base/productFactories/IProductSchemas.sol";
-import {ITextResource} from "../../base/erc8100/ITextResource.sol";
+import {ITextResource} from "@finmath.net/representable-contract-state/contracts/ITextResource.sol";
 import {CouponMath} from "../../base/products/CouponMath.sol";
 import {FixedRateBondSpec} from "./FixedRateBondSpec.sol";
 

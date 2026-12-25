@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "devDependencies": {
-    "@finmath.net/smart-product-framework": "file:../../smart-product-framework",
-    "@finmath.net/sdc": "file:../../ercs/erc-6123"
+    "@finmath.net/representable-contract-state": "0.4.0",
+    "@finmath.net/sdc": "0.10.0",
+    "@finmath.net/smart-product-framework": "file:../../smart-product-framework"
   }
 }

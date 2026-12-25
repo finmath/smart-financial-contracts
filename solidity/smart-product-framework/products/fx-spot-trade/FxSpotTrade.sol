@@ -6,7 +6,7 @@ import {TradeAuthorizable} from "@finmath.net/sdc/contracts/TradeAuthorizable.so
 import {TradeIdGenerator} from "@finmath.net/sdc/contracts/TradeIdGenerator.sol";
 import "./ERC20PvPSettlementRouter.sol";
 import {FxSpotTradeXml} from "./FxSpotTradeXml.sol";
-import {IXMLRepresentableState} from "../../base/erc8100/IRepresentableState.sol";
+import {IXMLRepresentableState} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 
 /**
  * @title FX Spot Trade

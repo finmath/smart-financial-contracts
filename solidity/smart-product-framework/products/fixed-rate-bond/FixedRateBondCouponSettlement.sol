@@ -5,6 +5,7 @@ import {InvalidAmount, CouponPaymentWindowClosed} from "./FixedRateBondSpec.sol"
 import {IPaymentOracleConfiguration} from "./BondSettlementModules.sol";
 import {IDecryptionContractWithKeyGeneration} from "@finmath.net/dvp/contracts/IDecryptionContractWithKeyGeneration.sol";
 import {IDecryptionContractInceptionCallback} from "@finmath.net/dvp/contracts/IDecryptionContractInceptionCallback.sol";
+import {ILockingContract} from "@finmath.net/dvp/contracts/ILockingContract.sol";
 
 /// @notice Settlement state of one contractual coupon claim.
 enum CouponPaymentStatus {
@@ -37,9 +38,6 @@ library FixedRateBondCouponSettlement {
     error InvalidKey();
     error InvalidCouponPaymentState(uint256 index, CouponPaymentStatus status);
 
-    event TokenLocked(uint256 indexed id);
-    event TokenClaimed(uint256 id, bytes key);
-    event TokenReclaimed(uint256 id, bytes key);
     event CouponPaymentRequested(uint256 indexed index, bytes32 indexed requestId, uint256 amount, address indexed payee);
     event CouponPaid(uint256 indexed index, bytes32 indexed requestId);
     event CouponPaymentFailed(uint256 indexed index, bytes32 indexed requestId);
@@ -141,7 +139,7 @@ library FixedRateBondCouponSettlement {
 
         settlement.executionHash = executionHash;
         settlement.cancellationHash = cancellationHash;
-        emit TokenLocked(id);
+        emit ILockingContract.TokenLocked(id);
     }
 
     /** @dev Consumes the released key against evidence frozen in the bond, not Payment state. */
@@ -159,13 +157,13 @@ library FixedRateBondCouponSettlement {
         bytes32 keyHash = sha256(key);
         if (keyHash == settlement.executionHash) {
             settlement.status = CouponPaymentStatus.Paid;
-            emit TokenClaimed(id, key);
+            emit ILockingContract.TokenClaimed(id, key);
             emit CouponPaid(index, bytes32(id));
             return;
         }
         if (keyHash == settlement.cancellationHash) {
             settlement.status = CouponPaymentStatus.Failed;
-            emit TokenReclaimed(id, key);
+            emit ILockingContract.TokenReclaimed(id, key);
             emit CouponPaymentFailed(index, bytes32(id));
             return;
         }

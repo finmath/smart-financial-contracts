@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {IProductIndication} from "./IProductIndication.sol";
 
-import {IXMLRepresentableStatePart, IRepresentableStateVersioned} from "../erc8100/IRepresentableState.sol";
+import {IXMLRepresentableStatePart, IRepresentableStateVersioned} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";

@@ -5,7 +5,7 @@ import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import {LibString} from "solady/src/utils/LibString.sol";
 import {CommonDeploymentParams} from "../productFactories/ProductDeploymentTypes.sol";
-import {ITextResource} from "../erc8100/ITextResource.sol";
+import {ITextResource} from "@finmath.net/representable-contract-state/contracts/ITextResource.sol";
 
 /**
  * @title ProductLib

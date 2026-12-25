@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {ITextResource} from "../erc8100/ITextResource.sol";
-import {IXMLRepresentableStatePart, IRepresentableStateVersioned} from "../erc8100/IRepresentableState.sol";
+import {ITextResource} from "@finmath.net/representable-contract-state/contracts/ITextResource.sol";
+import {IXMLRepresentableStatePart, IRepresentableStateVersioned} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";

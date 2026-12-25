@@ -1,2 +1,1 @@
-@finmath.net/sdc/=lib/sdc/
-@finmath.net/smart-product-framework/=../../smart-product-framework/
+@finmath.net/=node_modules/@finmath.net/

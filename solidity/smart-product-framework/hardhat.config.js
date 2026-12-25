@@ -15,6 +15,11 @@ export default defineConfig({
     default: { type: "edr-simulated", chainType: "l1", allowUnlimitedContractSize: false }
   },
   solidity: {
+    // Keep the ERC-8100 interface artifacts available to deployment tools and tests.
+    npmFilesToBuild: [
+      "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol",
+      "@finmath.net/representable-contract-state/contracts/ITextResource.sol"
+    ],
     compilers: ["0.8.24", "0.8.26"].map(version => ({
       version, settings: { optimizer: { enabled: true, runs: 200 } }
     })),

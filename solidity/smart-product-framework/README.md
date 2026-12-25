@@ -32,9 +32,20 @@ The [base](base/) is independent of the product implementations. Hardhat compile
 `base/`, `products/` and `mocks/` together. The bond and FX products both inherit
 [AbstractProduct](base/products/AbstractProduct.sol) for ERC-8100 representation.
 The FX product also inherits the [reusable trade](products/fx-spot-trade/FxSpotTrade.sol)
-in the same folder. The standalone Foundry example imports it from here. The DvP interfaces come from the locked
-`@finmath.net/dvp` package. See the [ERC comparison](../ercs/README.md) for the
-framework's text-resource implementation and the matching DvP snapshot.
+in the same folder. The standalone Foundry example links to this working copy,
+so rebuilding it picks up changes to the trade and router.
+
+The [package manifest](package.json) pins three published Solidity dependencies.
+
+| ERC | npm dependency | Used by |
+| --- | --- | --- |
+| 6123 | [@finmath.net/sdc@0.10.0](https://www.npmjs.com/package/@finmath.net/sdc/v/0.10.0) | Trade interface, operator approvals and FX trade IDs |
+| 7573 | [@finmath.net/dvp@0.10.0](https://www.npmjs.com/package/@finmath.net/dvp/v/0.10.0) | DvP interfaces, callbacks and indexed settlement events |
+| 8100 | [@finmath.net/representable-contract-state@0.4.0](https://www.npmjs.com/package/@finmath.net/representable-contract-state/v/0.4.0) | Representable state and text-resource interfaces |
+
+The framework keeps its [`TextResource` implementation](base/erc8100/TextResource.sol)
+for staged uploads without an initial commitment. The [ERC snapshots](../ercs/README.md)
+can be built separately. Edits there do not change this build.
 
 ## Build and test
 
@@ -52,10 +63,6 @@ The lockfile pins dependencies. Hardhat downloads the Solidity compilers on the
 first build. Tests use an isolated chain with normal deployment-size limits and
 require no RPC endpoint, wallet or deployment configuration.
 
-Both products import `ISDCTrade` through the local `@finmath.net/sdc`
-dependency at [`../ercs/erc-6123/`](../ercs/erc-6123/README.md). Interface changes
-there are therefore checked by the framework build and lifecycle tests.
-
 Run the original product demos with Node.js and Foundry:
 
 ```sh
@@ -64,22 +71,38 @@ npm ci
 forge test
 ```
 
-The independent [FX Spot Trade demo](../erc-8100-examples/fx-spot-trade/README.md) needs Foundry:
+The independent [FX Spot Trade demo](../erc-8100-examples/fx-spot-trade/README.md) uses npm and Foundry:
 
 ```sh
 cd solidity/erc-8100-examples/fx-spot-trade
+npm ci
 forge test
 ```
 
 The example guides describe the product lifecycles and ERC-8100 representation.
 See the [example index](../erc-8100-examples/README.md) for the earlier atomic swap and standalone XML templates.
 
+## Developing against local ERC changes
+
+Edit `base/` or `products/` here and run `npm test` as usual. To try an
+unpublished ERC change, link just that package in the project you are testing.
+For example, from `solidity/smart-product-framework/` after `npm ci`, run
+
+```sh
+npm install --no-save --install-links=false "$HOME/git/ERCs/assets/erc-6123"
+npm test
+```
+
+The link follows edits in that checkout and leaves `package.json` and `package-lock.json` unchanged.
+Run `npm ci` again to restore the locked releases. The standalone FX demo has
+its own install, so repeat the link there only when testing it against the same change.
+
 ## Contents
 
 | Location | Purpose |
 | --- | --- |
 | `base/` | Product definitions, factories, participant registry, trading programs and indications |
-| `base/erc8100/` | Representable-state interfaces and text resources |
+| `base/erc8100/` | Staged text resources and compatibility imports for the npm interfaces |
 | `base/dvp/` | Settlement and decryption helpers |
 | [`products/fixed-rate-bond/`](products/fixed-rate-bond/README.md) | Fixed-rate bond issuance rules, factory, bond and coupon settlement with local demo adapters |
 | [`products/fx-spot-trade/`](products/fx-spot-trade/README.md) | FX instance creation, per-offering admission and bilateral ERC-20 settlement |

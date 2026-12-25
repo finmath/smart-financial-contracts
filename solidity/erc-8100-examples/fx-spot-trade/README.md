@@ -1,5 +1,18 @@
 # FX Spot Trade demo
 
+## Install the standalone demo dependencies
+
+Use Node.js 22.13+ and Foundry. From the repository root, install the locked
+ERC-6123 and ERC-8100 packages and link the local framework sources. Repeat
+this step after the lockfile changes.
+
+```sh
+npm ci --prefix solidity/erc-8100-examples/fx-spot-trade
+```
+
+The standalone Java, Python and Foundry demos use this install. The framework
+Java walkthrough has its own build instructions below.
+
 ## Java demos
 
 To deploy the shared registries, publish a dealer offering and settle a requested trade, run the [framework Java walkthrough](../../smart-product-framework/products/fx-spot-trade/README.md#run-the-java-walkthrough).
@@ -63,8 +76,8 @@ project when launched from inside this checkout; an explicit path to
 
 ## Headless local demo
 
-Run the lifecycle from one terminal with Python 3.9+ and Foundry (`forge`, `cast`,
-and `anvil`) on `PATH`:
+After installing the dependencies, run the lifecycle from one terminal
+with Python 3.9+ and Foundry (`forge`, `cast` and `anvil`) on `PATH`.
 
 ```bash
 # From the repository root
@@ -252,19 +265,20 @@ From a checkout of `smart-financial-contracts`, enter the example directory:
 
 ```bash
 cd solidity/erc-8100-examples/fx-spot-trade
+npm ci
 ```
 
 The example provides a standalone factory and demonstration token. Foundry
 uses [remappings.txt](remappings.txt) to import the reusable
 [trade](../../smart-product-framework/products/fx-spot-trade/FxSpotTrade.sol)
 and [settlement router](../../smart-product-framework/products/fx-spot-trade/ERC20PvPSettlementRouter.sol)
-from the framework product directory. The trade imports the
-[ERC-6123 interface](../../ercs/erc-6123/contracts/ISDCTrade.sol) and authorization
-and ID helpers. It can run without the framework registries or a Hardhat build.
-Keep the repository layout when building the example.
+from the framework product directory via the local npm link. The trade imports
+`ISDCTrade`, `TradeAuthorizable` and `TradeIdGenerator` from `@finmath.net/sdc`.
+The trade and token use `@finmath.net/representable-contract-state` for their
+XML interface. Keep the framework and demo directories together.
 
-CI uses Foundry 1.5.0 and Solidity 0.8.24. The tests require no downloaded
-Solidity dependencies, running chain or renderer.
+CI uses Foundry 1.5.0 and Solidity 0.8.24. After `npm ci`, the tests run
+without a Hardhat build, running chain or renderer.
 
 ```bash
 forge test -vv
@@ -275,6 +289,8 @@ The project layout is:
 ```text
 .
 ├── foundry.toml
+├── package.json
+├── package-lock.json
 ├── contracts/
 │   ├── ERC20TokenExample.sol
 │   ├── FxSpotTradeFactory.sol
@@ -927,6 +943,7 @@ same instance; an inception while a quote is still open is rejected.
 In a repository checkout, run the Foundry tests from the repository root:
 
 ```bash
+npm ci --prefix solidity/erc-8100-examples/fx-spot-trade
 forge test --root solidity/erc-8100-examples/fx-spot-trade -vv
 ```
 

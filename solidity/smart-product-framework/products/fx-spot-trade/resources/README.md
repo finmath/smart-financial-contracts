@@ -86,4 +86,4 @@ reference and digest in the XML, then emits
 
 New factory/trade deployments emit this envelope. Existing deployments retain
 their original template bytes. From the [standalone example](../../../../erc-8100-examples/fx-spot-trade/README.md),
-run `mvn -B -f test/xml/pom.xml test` after `forge build` to validate real renderer output on an isolated chain (Java 21).
+run `npm ci`, `forge build` and `mvn -B -f test/xml/pom.xml test` to validate real renderer output on an isolated chain (Java 21).

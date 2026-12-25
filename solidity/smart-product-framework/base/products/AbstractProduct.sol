@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {IXMLRepresentableState} from "../erc8100/IRepresentableState.sol";
+import {IXMLRepresentableState} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 import {ProductLib} from "./ProductLib.sol";
 
 import {IProduct} from "./IProduct.sol";

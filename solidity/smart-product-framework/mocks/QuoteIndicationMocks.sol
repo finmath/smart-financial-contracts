@@ -5,7 +5,7 @@ import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {AbstractProductIndication} from "../base/productIndications/AbstractProductIndication.sol";
 import {IActiveQuotes} from "../base/productIndications/IActiveQuotes.sol";
 import {IProductIndication} from "../base/productIndications/IProductIndication.sol";
-import {IXMLRepresentableStatePart} from "../base/erc8100/IRepresentableState.sol";
+import {IXMLRepresentableStatePart} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 
 /// @dev Third-party CURVE indication with only the base read capabilities.
 contract OpaqueCurveIndicationMock is AbstractProductIndication {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: CC0-1.0
 pragma solidity ^0.8.24;
 
-import {IXMLRepresentableState} from "@finmath.net/smart-product-framework/base/erc8100/IRepresentableState.sol";
+import {IXMLRepresentableState} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 
 /**
  * @notice Minimal ERC20 for local tests only.

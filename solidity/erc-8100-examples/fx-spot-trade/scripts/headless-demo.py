@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Run the FX Spot Trade lifecycle on an owned, disposable local Anvil chain.
 
-Requires Python 3.9+ and Foundry (forge, cast, anvil). Uses only the Python
-standard library; cast performs ABI encoding/decoding, never RPC or signing.
+Run npm ci in the FX project before using Python 3.9+ and Foundry (forge,
+cast, anvil). The script uses the Python standard library and cast for ABI
+encoding and decoding.
 """
 
 import argparse
@@ -342,6 +343,8 @@ def main():
     for executable in ["forge", "cast", "anvil"]:
         if shutil.which(executable) is None:
             parser.error(f"{executable} is required on PATH")
+    if not (ROOT / "node_modules" / "@finmath.net").is_dir():
+        parser.error(f"Missing FX contract dependencies. Run npm ci in {ROOT}")
     output = options.output or ROOT / "target" / "headless-demo" / (
         datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + uuid.uuid4().hex[:8])
     output = output.resolve()

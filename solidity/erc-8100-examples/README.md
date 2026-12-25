@@ -15,24 +15,23 @@ independently. See [build commands](../README.md#build-and-test).
 
 ## Compile the standalone templates
 
-Use Solidity 0.8.30 and the dependencies declared by the [ERC-8100 reference](../ercs/erc-8100/package.json).
-From the repository root, run
+Use Node.js 22 and native `solc` 0.8.30 on your path. From the repository root, run
 
 ```sh
-cd solidity
-npm --prefix ercs/erc-8100 install --ignore-scripts --no-package-lock
-solc --via-ir --optimize --evm-version paris --bin \
-  @openzeppelin/=ercs/erc-8100/node_modules/@openzeppelin/ \
-  solady/=ercs/erc-8100/node_modules/solady/src/ \
-  ercs/erc-8100/contracts/*.sol erc-8100-examples/standalone/*.sol \
-  erc-8100-examples/standalone/Web3Include/*.sol
+cd solidity/erc-8100-examples/standalone
+npm ci
+npm run build
 ```
+
+The [build](standalone/package.json) compiles the templates and the published
+`TextResource` implementation from `@finmath.net/representable-contract-state@0.4.0`.
+It writes bytecode to `out/` using the optimizer, via IR and the Paris EVM target.
 
 The standalone templates and the legacy atomic swap come from
 `representable-contract-state` revision `440bdb49` under
 `representable-contract-state-web/src/main/solidity/examples`.
 All 20 Solidity files in the legacy framework demo match their counterparts
 in that revision byte for byte. Four templates also appear in the [ERCs snapshot](../ercs/README.md).
-Their shared interfaces live in `ercs/erc-8100/contracts`. Only import paths
-changed in the standalone templates. See the [license](standalone/LICENSE)
+The standalone templates import the shared interfaces directly from npm.
+See the [license](standalone/LICENSE)
 and [notice](standalone/NOTICE).

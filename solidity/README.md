@@ -20,7 +20,7 @@ for issuance and trading, or the [ERC reference index](ercs/README.md) for stand
   and the reusable [FxSpotTrade](smart-product-framework/products/fx-spot-trade/FxSpotTrade.sol).
   The factory deploys one combined product instance.
 - The [standalone demo](erc-8100-examples/fx-spot-trade/README.md) imports the trade and router from the framework without deploying a program.
-  Both builds resolve `@finmath.net/sdc` to [ercs/erc-6123](ercs/erc-6123/README.md).
+  Both builds use the same published ERC-6123 and ERC-8100 packages.
 - The [ERC-6123 FX reference](ercs/erc-6123/contracts/examples/FxSpotTrade/)
   is a single-use example with direct participant calls. The maintained FX product
   does not import it.
@@ -29,16 +29,20 @@ for issuance and trading, or the [ERC reference index](ercs/README.md) for stand
 
 Run from the repository root. Each project owns its compiler settings, dependencies
 and build output. The [framework](smart-product-framework/README.md) uses one
-Hardhat 3 build for the base and both products. Keep the sibling directories together
-when installing local dependencies.
+Hardhat 3 build for the base and both products. Only the FX walkthrough needs
+the sibling framework directory. The maintained builds use the npm releases
+listed in [Source dependencies](smart-product-framework/README.md#source-dependencies).
 
 ```sh
 # Node.js 22.13 or newer
 (cd solidity/smart-product-framework && npm ci && npm run build && npm test)
 (cd solidity/ercs/erc-6123 && npm ci && npm test)
 
-# Foundry, with Node.js 22 for the original framework
-(cd solidity/erc-8100-examples/fx-spot-trade && forge test)
+# Native solc 0.8.30
+(cd solidity/erc-8100-examples/standalone && npm ci && npm run build)
+
+# Foundry
+(cd solidity/erc-8100-examples/fx-spot-trade && npm ci && forge test)
 (cd solidity/legacy/smart-product-framework && npm ci && forge test)
 (cd solidity/legacy/fx-atomic-swap && forge test)
 

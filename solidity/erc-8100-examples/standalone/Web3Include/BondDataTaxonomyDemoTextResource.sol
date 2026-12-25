@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: CC0-1.0
 pragma solidity ^0.8.24;
 
-import {IXMLRepresentableStateVersionedHashed, IXMLRepresentableState, IRepresentableStateVersioned, IRepresentableStateHashed} from "../../../ercs/erc-8100/contracts/IRepresentableState.sol";
-import {ITextResource} from "../../../ercs/erc-8100/contracts/ITextResource.sol";
+import {IXMLRepresentableStateVersionedHashed, IXMLRepresentableState, IRepresentableStateVersioned, IRepresentableStateHashed} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
+import {ITextResource} from "@finmath.net/representable-contract-state/contracts/ITextResource.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 
 /**
