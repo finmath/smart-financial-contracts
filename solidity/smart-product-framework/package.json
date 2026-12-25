@@ -26,7 +26,7 @@
   "dependencies": {
     "@ethereumjs/common": "^4.4.0",
     "@finmath.net/dvp": "0.10.0",
-    "@finmath.net/representable-contract-state": "0.4.0",
+    "@finmath.net/representable-contract-state": "0.5.1",
     "@finmath.net/sdc": "0.10.0",
     "@openzeppelin/contracts": "4.8.0",
     "@xmldom/xmldom": "0.9.12",

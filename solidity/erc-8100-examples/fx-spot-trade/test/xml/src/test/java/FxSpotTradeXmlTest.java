@@ -65,7 +65,7 @@ class FxSpotTradeXmlTest {
             "inceptor()(address)", "partyA()(address)", "partyB()(address)",
             "baseToken()(address)", "quoteToken()(address)", "settlementRouter()(address)",
             "position()(int256)", "paymentAmount()(int256)", "tradeData()(string)",
-            "initialSettlementData()(string)", "openTradeIds()(string[])");
+            "initialSettlementData()(string)", "openTradeIds()(string[])", "lastTradeId()(string)");
     private static final Path ROOT = Path.of(System.getProperty("demo.root")).normalize();
     private static Process anvil;
     private static Web3j web3;
@@ -135,7 +135,8 @@ class FxSpotTradeXmlTest {
         String raw = call(trade, "stateXmlTemplate", Utf8String.class).toString();
         assertEquals(Files.readString(ROOT.resolve("../../smart-product-framework/products/fx-spot-trade/resources/fx-spot-trade-template.xml")), raw);
         validateTemplate(raw);
-        String indexTemplate = (String) call(trade, "statePartXmlTemplate", List.of(new Uint256(0)), Utf8String.class);
+        String indexTemplate = (String) call(trade, "statePartIndexXmlTemplate", Utf8String.class);
+        assertEquals(indexTemplate, call(trade, "statePartXmlTemplate", List.of(new Uint256(0)), Utf8String.class));
         assertEquals(Files.readString(ROOT.resolve(
                 "../../smart-product-framework/products/fx-spot-trade/resources/fx-spot-trade-index-template.xml")),
                 indexTemplate);
@@ -176,7 +177,7 @@ class FxSpotTradeXmlTest {
         checkPart(trade, block(), 1, 2, inceptor, position, payment, TERMS, SETTLEMENT);
         checkPart(trade, block(), 2, 3, counterparty, position.negate(), payment.negate(),
                 otherTerms, otherSettlement);
-        // Discover the records solely from part zero, with every request pinned to the same block.
+        // Check discovery and composition at the same block, including historical snapshots.
         checkIndex(trade, createdBlock, 0, List.of());
         checkIndex(trade, inception, 1, List.of("1"));
         checkIndex(trade, secondInception, 2, List.of("2"));
@@ -257,6 +258,19 @@ class FxSpotTradeXmlTest {
         }
         BigInteger last = new BigInteger(text(index, "LastTradeId"));
         assertEquals(BigInteger.valueOf(expectedLast), last);
+        Element range = (Element) index.getElementsByTagNameNS(EVM, "part-range").item(0);
+        assertNotNull(range);
+        assertEquals("1", range.getAttribute("first"));
+        assertEquals(last.toString(), range.getAttribute("last"));
+
+        // Renderer 2.8.0 binds the range but leaves inclusion to the consumer.
+        Document state = parse(renderer.render(trade, block));
+        Element include = (Element) state.getElementsByTagNameNS(EVM, "include-parts").item(0);
+        assertNotNull(include);
+        assertEquals(range.getAttribute("first"), include.getAttribute("first"));
+        assertEquals(range.getAttribute("last"), include.getAttribute("last"));
+        Element trades = (Element) include.getParentNode();
+        assertEquals("Trades", trades.getLocalName());
         for (BigInteger id = BigInteger.ONE; id.compareTo(last) <= 0; id = id.add(BigInteger.ONE)) {
             Document part = parse(renderer.render(trade, block, id));
             assertEquals(id.toString(), text(part, "TradeId"));
@@ -264,7 +278,14 @@ class FxSpotTradeXmlTest {
             for (String shared : List.of("SettlementRouter", "Parties", "Tokens")) {
                 assertEquals(text(index, shared), text(part, shared));
             }
+            trades.insertBefore(state.importNode(part.getDocumentElement(), true), include);
         }
+        trades.removeChild(include);
+        assertEquals(0, state.getElementsByTagNameNS(EVM, "include-parts").getLength());
+        assertEquals(expectedLast, trades.getElementsByTagNameNS(FX, "FxSpotTrade").getLength());
+        StringWriter composed = new StringWriter();
+        TransformerFactory.newInstance().newTransformer().transform(new DOMSource(state), new StreamResult(composed));
+        validator.validate(composed.toString());
     }
 
     private static void checkPart(String trade, BigInteger block, int id, int phase, String inceptor,
@@ -296,6 +317,8 @@ class FxSpotTradeXmlTest {
         assertEquals("FxSpotTrade", envelope.getAttribute("type"));
         assertEquals("1.0.0", envelope.getAttribute("schemaVersion"));
         assertEquals("1.0.0", envelope.getAttribute("typeVersion"));
+        Element termsTemplate = (Element) doc.getElementsByTagNameNS(ENVELOPE, "ProductTermsTemplate").item(0);
+        assertEquals("1.3.0", termsTemplate.getAttribute("version"));
         assertEquals(block.toString(), envelope.getAttributeNS(EVM, "block-number"));
         assertEquals(trade.toLowerCase(), envelope.getAttributeNS(EVM, "contract-address").toLowerCase());
         assertEquals("31391", envelope.getAttributeNS(EVM, "chain-id"));

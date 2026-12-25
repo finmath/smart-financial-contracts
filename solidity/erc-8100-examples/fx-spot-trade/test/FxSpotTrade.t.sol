@@ -98,7 +98,7 @@ contract FxSpotTradeTest {
     }
 
     function testPartZeroIsAnIndexBeforeAndAfterInception() public {
-        bytes32 index = keccak256(bytes(trade.statePartXmlTemplate(0)));
+        bytes32 index = keccak256(bytes(trade.statePartIndexXmlTemplate()));
         require(keccak256(bytes(trade.lastTradeId())) == keccak256("0"), "empty index");
         require(trade.openTradeIds().length == 0, "unexpected open trade");
         _incept();

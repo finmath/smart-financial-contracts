@@ -27,4 +27,7 @@
       <PartId evmstate:item-field="0" evmstate:format="string"/>
     </Trade>
   </OpenTrades>
+  <Trades>
+    <evmstate:include-parts first="1" last="" evmstate:call="lastTradeId()(string)" evmstate:target="last"/>
+  </Trades>
 </FxSpotTrade>

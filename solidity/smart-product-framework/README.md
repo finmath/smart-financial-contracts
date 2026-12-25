@@ -41,7 +41,7 @@ The [package manifest](package.json) pins three published Solidity dependencies.
 | --- | --- | --- |
 | 6123 | [@finmath.net/sdc@0.10.0](https://www.npmjs.com/package/@finmath.net/sdc/v/0.10.0) | Trade interface, operator approvals and FX trade IDs |
 | 7573 | [@finmath.net/dvp@0.10.0](https://www.npmjs.com/package/@finmath.net/dvp/v/0.10.0) | DvP interfaces, callbacks and indexed settlement events |
-| 8100 | [@finmath.net/representable-contract-state@0.4.0](https://www.npmjs.com/package/@finmath.net/representable-contract-state/v/0.4.0) | Representable state and text-resource interfaces |
+| 8100 | [@finmath.net/representable-contract-state@0.5.1](https://www.npmjs.com/package/@finmath.net/representable-contract-state/v/0.5.1) | Representable state and text-resource interfaces |
 
 The framework keeps its [`TextResource` implementation](base/erc8100/TextResource.sol)
 for staged uploads without an initial commitment. The [ERC snapshots](../ercs/README.md)

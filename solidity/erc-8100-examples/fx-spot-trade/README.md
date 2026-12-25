@@ -945,8 +945,9 @@ and the new amounts and text. The ID is `"2"` on the direct settlement path, or
 2 BASE and 7.78 QUOTE; Party B holds 3 BASE and 2.22 QUOTE. Both exact allowances
 are again fully consumed.
 
-Read the index and both trades at the **same block**. Part 0 contains
-`LastTradeId` and `OpenTrades`. Every ID from 1 through `LastTradeId` has a
+Read the index and both trades at the **same block**. Part 0 is an alias for
+`statePartIndexXmlTemplate()`. It lists `LastTradeId`, `evmstate:part-range`
+and `OpenTrades`. Every ID from 1 through `LastTradeId` has a
 part, including canceled trades. Each part retains its own terms even after
 the next inception. A block before a trade's inception has no part for that ID.
 

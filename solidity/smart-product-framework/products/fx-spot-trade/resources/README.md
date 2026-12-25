@@ -1,7 +1,7 @@
 # FX Spot Trade XML profile
 
 [fx-spot-trade-template.xml](fx-spot-trade-template.xml) represents the latest
-trade through ERC-8100 bindings in the standalone v1 `SmartFinancialProduct`
+trade and the trade history in the standalone v1 `SmartFinancialProduct`
 envelope. [Envelope schema](../../../../legacy/smart-product-framework/history/representable-contract-state-core/src/main/resources/xsd/smart-product-framework/smart-financial-product-envelope.xsd).
 
 | Selector | Value |
@@ -9,7 +9,7 @@ envelope. [Envelope schema](../../../../legacy/smart-product-framework/history/r
 | Envelope namespace | `urn:smart-product-framework:financial-product:1.0` |
 | `schemaVersion` | `1.0.0` |
 | Product `type` / `typeVersion` | `FxSpotTrade` / `1.0.0` |
-| Terms `type` / `version` | `FxSpotTradeState` / `1.2.0` |
+| Terms `type` / `version` | `FxSpotTradeState` / `1.3.0` |
 | Terms namespace | `urn:example:fx-spot-trade` |
 
 `DeploymentState` exposes the shared settlement router. `ProductResources`
@@ -26,18 +26,18 @@ escaped, opaque strings; their contents are not inserted as XML nodes.
 
 The framework publishes the [FX terms fragment](../../../resources/deployment/fx-spot-trade-terms.xml)
 as a finalized resource in the v2 envelope. Its `FxSpotTradeState` profile
-version 1.2.0 includes `SettlementRouter` in the FX state. Both profiles use
+version 1.3.0 includes `SettlementRouter` in the FX state. Both profiles use
 `urn:example:fx-spot-trade` and render with the same example stylesheet.
 [Framework resource publication](../README.md)
 
 ## Open trades and individual parts
 
-Both the standalone contract and the framework product use the same FX part
-IDs. You can read the trade history using only `statePartXmlTemplate(uint256)`.
+Both contracts expose `statePartIndexXmlTemplate()` and keep
+`statePartXmlTemplate(0)` as an alias for the renderer.
 
 1. Render `/xml/part?contract=ADDRESS&partid=0&block=NUMBER`. The
    [index](fx-spot-trade-index-template.xml) contains the router, parties,
-   tokens, `LastTradeId` and `OpenTrades`. Before the first inception
+   tokens, `LastTradeId`, `evmstate:part-range` and `OpenTrades`. Before the first inception
    `LastTradeId` is `0` and there are no trade parts.
 2. Read each positive ID from `1` through `LastTradeId`, inclusive, at the
    same contract and block. IDs are consecutive, including after cancellation.
@@ -48,6 +48,7 @@ For example, the index contains these elements while trade 2 is pending.
 
 ```xml
 <LastTradeId>2</LastTradeId>
+<evmstate:part-range first="1" last="2"/>
 <OpenTrades>
   <Trade><PartId>2</PartId></Trade>
 </OpenTrades>
@@ -56,8 +57,13 @@ For example, the index contains these elements while trade 2 is pending.
 Only one trade can be pending on this contract. Settlement or cancellation
 empties the list and preserves `LastTradeId`. Rendering the index never scans
 history. The existing `/xml` view still shows the latest lifecycle and terms
-alongside the open list. The index covers trade records and makes no XML
-completeness claim about other contract state, such as operator approvals.
+alongside the open list.
+
+In both envelopes, `Trades` uses `evmstate:include-parts` to include all records
+from 1 through `lastTradeId()` in order at the same block. Renderer 2.8.0 fills
+the bounds but leaves this element in place. Resolve it before treating the
+trade history as complete. The inherited operator approvals cannot be enumerated
+and remain outside the XML.
 
 Use the decimal trade ID directly as the ERC-8100 `partid`. Part numbers are
 `namespace * 10^64 + localId`. Namespace 0 uses ID 0 for the index and IDs
@@ -125,7 +131,7 @@ python3 scripts/generate-xml-template.py
 The generator requires Python 3 and Foundry's `cast`. It refreshes the stylesheet
 reference and digest in the XML, then emits
 [FxSpotTradeXml.sol](../FxSpotTradeXml.sol), which supplies the contract's
-`stateXmlTemplate()` and `statePartXmlTemplate(uint256)` responses.
+`stateXmlTemplate()`, `statePartIndexXmlTemplate()` and `statePartXmlTemplate(uint256)` responses.
 
 New factory/trade deployments emit this envelope. Existing deployments retain
 their original template bytes. From the [standalone example](../../../../erc-8100-examples/fx-spot-trade/README.md),

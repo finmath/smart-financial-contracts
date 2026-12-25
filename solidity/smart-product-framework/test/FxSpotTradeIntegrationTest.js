@@ -89,18 +89,22 @@ describe("FX spot through a participant's program", function () {
         expect(await router.factory()).to.equal(factory.target);
         expect(await fx.legalDocumentation()).to.equal(ZeroAddress);
         const xml = await fx.stateXmlTemplate();
-        expect(xml).to.include('type="FxSpotTradeState" version="1.2.0" namespace="urn:example:fx-spot-trade"');
+        expect(xml).to.include('type="FxSpotTradeState" version="1.3.0" namespace="urn:example:fx-spot-trade"');
         expect(xml).to.include(await terms.web3Url());
         expect(xml).not.to.include("<LegalDocumentation");
-        const bindings = [...(await terms.text()).matchAll(/evmstate:call="([^"]+)"/g)].map(match => match[1]);
+        const termsXml = await terms.text();
+        const bindings = [...termsXml.matchAll(/evmstate:call="([^"]+)"/g)].map(match => match[1]);
         const getters = fx.interface.fragments.filter(f => f.type === "function" && f.constant)
             .map(f => `${f.format()}(${f.outputs.map(output => output.type).join(",")})`);
         expect(bindings).to.include("settlementRouter()(address)");
         expect(bindings).to.include("openTradeIds()(string[])");
         expect(getters).to.include.members(bindings);
-        const index = await fx.statePartXmlTemplate(0);
+        const range = 'first="1" last="" evmstate:call="lastTradeId()(string)" evmstate:target="last"';
+        expect(termsXml).to.include(`<evmstate:include-parts ${range}/>`);
+        const index = await fx.statePartIndexXmlTemplate();
+        expect(await fx.statePartXmlTemplate(0)).to.equal(index);
         expect(index).to.include("<FxSpotTradeIndex");
-        expect(index).to.include('evmstate:call="lastTradeId()(string)"');
+        expect(index).to.include(`<evmstate:part-range ${range}/>`);
         expect(index).to.include('evmstate:call="openTradeIds()(string[])"');
         expect(await fx.lastTradeId()).to.equal("0");
 

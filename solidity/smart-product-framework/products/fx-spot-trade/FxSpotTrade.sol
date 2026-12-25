@@ -8,7 +8,7 @@ import "./ERC20PvPSettlementRouter.sol";
 import {FxSpotTradeXml} from "./FxSpotTradeXml.sol";
 import {
     IXMLRepresentableState,
-    IXMLRepresentableStatePart
+    IXMLRepresentableStatePartIndex
 } from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 
 /**
@@ -26,7 +26,7 @@ import {
 contract FxSpotTrade is
     ISDCTrade,
     IXMLRepresentableState,
-    IXMLRepresentableStatePart,
+    IXMLRepresentableStatePartIndex,
     TradeAuthorizable,
     TradeIdGenerator
 {
@@ -354,9 +354,14 @@ contract FxSpotTrade is
         return bytes(tradeId).length == 0 ? "0" : tradeId;
     }
 
-    /// @notice Part 0 is the index. Positive IDs select a retained trade, including terminal trades.
+    /// @notice Discover the trade range and open trades without rendering the history.
+    function statePartIndexXmlTemplate() public pure override returns (string memory) {
+        return FxSpotTradeXml.indexTemplate();
+    }
+
+    /// @notice Part 0 remains an alias for the index. Positive IDs select retained trades.
     function statePartXmlTemplate(uint256 partId) external view override returns (string memory) {
-        if (partId == 0) return FxSpotTradeXml.indexTemplate();
+        if (partId == 0) return statePartIndexXmlTemplate();
         tradeIdByPartId(partId);
         return FxSpotTradeXml.partTemplate();
     }
@@ -399,8 +404,7 @@ contract FxSpotTrade is
     }
 
     /**
-     * @notice Returns the latest trade in the common SmartFinancialProduct XML envelope.
-     * @dev Historical records remain accessible through getTrade(id).
+     * @notice The template shows the latest trade and includes parts 1 through lastTradeId.
      * @return XML template with bindings to the semantically relevant state.
      */
     function stateXmlTemplate() public view virtual override returns (string memory) {

@@ -88,7 +88,7 @@ The new products use the regular package names. Install their dependencies with
 
 ```sh
 npm install --save-prod --save-exact @finmath.net/sdc@0.10.0 @finmath.net/dvp@0.10.0 \
-  @finmath.net/representable-contract-state@0.4.0
+  @finmath.net/representable-contract-state@0.5.1
 ```
 
 Regenerate event decoders for the indexed ERC-7573 events and retain the old

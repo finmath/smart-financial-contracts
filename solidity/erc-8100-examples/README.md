@@ -24,7 +24,7 @@ npm run build
 ```
 
 The [build](standalone/package.json) compiles the templates and the published
-`TextResource` implementation from `@finmath.net/representable-contract-state@0.4.0`.
+`TextResource` implementation from `@finmath.net/representable-contract-state@0.5.1`.
 It writes bytecode to `out/` using the optimizer, via IR and the Paris EVM target.
 
 The standalone templates and the legacy atomic swap come from

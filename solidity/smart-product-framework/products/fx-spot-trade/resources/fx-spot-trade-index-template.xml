@@ -11,6 +11,7 @@
     <Token role="quote" evmstate:call="quoteToken()(address)" evmstate:format="address"/>
   </Tokens>
   <LastTradeId evmstate:call="lastTradeId()(string)" evmstate:format="string"/>
+  <evmstate:part-range first="1" last="" evmstate:call="lastTradeId()(string)" evmstate:target="last"/>
   <OpenTrades evmstate:call="openTradeIds()(string[])" evmstate:item-element="Trade">
     <Trade>
       <PartId evmstate:item-field="0" evmstate:format="string"/>
