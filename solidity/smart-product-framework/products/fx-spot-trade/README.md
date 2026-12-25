@@ -81,7 +81,7 @@ transaction's block number, so you can compare earlier states after settlement.
 | Definition | `/xml/part` | Catalog entry with the definition ID as a decimal `partid` |
 | Created, Incepted, Settled | `/xml` | FX product phases 0, 1 and 2, respectively |
 | Index (empty, open, settled) | `/xml/part` | Product part 0 with the last assigned trade ID and current open trades |
-| Trade 1 part | `/xml/part` | Individual trade using the product address and decimal trade ID |
+| Part (incepted, settled) | `/xml/part` | Required trade XML at the inception and settlement blocks, using the decimal trade ID |
 | Trade HTML | `/xml/transform` | Settled trade with both legs, rendered with the on-chain stylesheet |
 
 For the latest state, omit `block` from the FX product URL. Block 0 predates

@@ -86,11 +86,13 @@ class FxSpotTradeFrameworkIT {
             String transcript = console.toString(StandardCharsets.UTF_8);
             String query = "?contract=" + result.product() + "&block=";
             assertTrue(transcript.contains("/xml/part?contract=" + result.catalog() + "&partid="));
-            assertTrue(transcript.contains("/xml/part?contract=" + result.product()
-                    + "&partid=" + result.tradeId() + "&block=" + result.confirmation().getBlockNumber()));
             var blocks = Pattern.compile(Pattern.quote("/xml" + query) + "(\\d+)").matcher(transcript).results()
                     .map(match -> new BigInteger(match.group(1))).toList();
             assertEquals(3, blocks.size());
+            String part = "/xml/part?contract=" + result.product() + "&partid=" + result.tradeId() + "&block=";
+            assertFalse(transcript.contains(part + blocks.get(0)));
+            assertTrue(transcript.contains(part + blocks.get(1)));
+            assertTrue(transcript.contains(part + blocks.get(2)));
             for (BigInteger block : blocks) {
                 assertTrue(transcript.contains("/xml/part?contract=" + result.product() + "&partid=0&block=" + block));
             }

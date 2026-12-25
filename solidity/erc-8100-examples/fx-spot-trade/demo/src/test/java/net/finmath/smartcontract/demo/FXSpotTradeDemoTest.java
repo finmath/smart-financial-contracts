@@ -42,6 +42,7 @@ class FXSpotTradeDemoTest {
             String transcript = console.toString(StandardCharsets.UTF_8);
             assertTrue(transcript.contains("-Ddemo.anvilPort=8545"));
             assertFalse(transcript.contains("/xml?contract="));
+            assertFalse(transcript.contains("/xml/part?contract="));
 
             assertNotEquals(result.deployer(), result.partyA());
             assertNotEquals(result.deployer(), result.partyB());
@@ -118,8 +119,10 @@ class FXSpotTradeDemoTest {
             assertTrue(transcript.contains(index + (settled - 2)));
             assertTrue(transcript.contains(index + (settled - 1)));
             assertTrue(transcript.contains(index + settled));
-            assertTrue(transcript.contains("/xml/part?contract=" + result.trade()
-                    + "&partid=" + result.tradeId() + "&block=" + settled));
+            String part = "/xml/part?contract=" + result.trade() + "&partid=" + result.tradeId() + "&block=";
+            assertEquals(List.of(part + (settled - 1), part + settled),
+                    transcript.lines().filter(line -> line.contains(part))
+                            .map(line -> line.substring(line.indexOf(part))).toList());
             assertXmlBlocks(transcript, result.baseToken(), settled - 6, settled - 3, settled);
             assertXmlBlocks(transcript, result.quoteToken(), settled - 6, settled - 3, settled);
         }

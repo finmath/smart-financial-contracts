@@ -180,7 +180,12 @@ public final class FXSpotTradeDemo {
         out.println("Index (empty)   " + index + created.getBlockNumber());
         out.println("Index (open)    " + index + inception.getBlockNumber());
         out.println("Index (settled) " + index + confirmation.getBlockNumber());
-        out.printf("Trade %s part    %s%s&block=%s%n", tradeId, parts, tradeId, confirmation.getBlockNumber());
+
+        String part = parts + tradeId + "&block=";
+        out.printf("%nRequired part XML for trade %s%n", tradeId);
+        out.println("Part (incepted) " + part + inception.getBlockNumber());
+        out.println("Part (settled)  " + part + confirmation.getBlockNumber());
+        out.println();
     }
 
     static String inceptedTradeId(TransactionReceipt inception, String trade) {

@@ -78,9 +78,10 @@ or 31337) and leaves it running. Each run deploys new contracts.
 
 Open the printed `http://localhost:8080/xml?contract=…&block=…` links to compare
 the trade's `Phase` at creation (0), inception (1) and settlement (2). The
-`/xml/part` links use `partid=0` for the index at each stage and the positive
-trade ID for the individual record. The BASE
-and QUOTE links show both tokens after funding, router approval and settlement.
+`/xml/part` links use `partid=0` for the index at each stage. Under **Required
+part XML**, the demo prints a separate link for the trade ID at inception and
+settlement. No trade part exists at creation. The BASE and QUOTE links show
+both tokens after funding, router approval and settlement.
 The links use transaction receipt blocks and remain usable while Anvil retains
 that history. The renderer is only needed when opening the links.
 
