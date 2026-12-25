@@ -17,6 +17,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.math.BigInteger;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
@@ -34,9 +35,13 @@ class FXSpotTradeDemoTest {
     @Test
     void settlesBothLegsInOneTransactionAndRejectsReplay() throws Exception {
         Path root = Path.of(System.getProperty("demo.root")).toAbsolutePath().normalize();
+        var console = new ByteArrayOutputStream();
         try (LocalEvm chain = LocalEvm.start(root);
-             PrintStream output = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8)) {
+             PrintStream output = new PrintStream(console, true, StandardCharsets.UTF_8)) {
             FXSpotTradeDemo.Result result = FXSpotTradeDemo.run(chain, output);
+            String transcript = console.toString(StandardCharsets.UTF_8);
+            assertTrue(transcript.contains("-Ddemo.anvilPort=8545"));
+            assertFalse(transcript.contains("/xml?contract="));
 
             assertNotEquals(result.deployer(), result.partyA());
             assertNotEquals(result.deployer(), result.partyB());
@@ -88,6 +93,37 @@ class FXSpotTradeDemoTest {
             assertFinalBalances(chain, result);
             assertEquals(BigInteger.TWO, chain.call(result.trade(), "phase", List.of(), Uint8.class).getValue());
         }
+    }
+
+    @Test
+    void attachedDemoPrintsHistoricalXmlLinksAndLeavesAnvilRunning() throws Exception {
+        Path root = Path.of(System.getProperty("demo.root"));
+        var console = new ByteArrayOutputStream();
+        try (LocalEvm owner = LocalEvm.start(root);
+             var out = new PrintStream(console, true, StandardCharsets.UTF_8)) {
+            String port = Integer.toString(URI.create(owner.rpcUrl()).getPort());
+            FXSpotTradeDemo.Result result;
+            try (LocalEvm attached = LocalEvm.start(root, port)) {
+                assertFalse(attached.ownsAnvil());
+                result = FXSpotTradeDemo.run(attached, out);
+            }
+            assertEquals(BigInteger.TWO, owner.call(result.trade(), "phase", List.of(), Uint8.class).getValue());
+            String transcript = console.toString(StandardCharsets.UTF_8);
+            assertTrue(transcript.contains("ERC-8100 renderer"));
+            assertTrue(transcript.contains(owner.rpcUrl()));
+            // This isolated Anvil mines one block per transaction.
+            long settled = result.confirmation().getBlockNumber().longValueExact();
+            assertXmlBlocks(transcript, result.trade(), settled - 2, settled - 1, settled);
+            assertXmlBlocks(transcript, result.baseToken(), settled - 6, settled - 3, settled);
+            assertXmlBlocks(transcript, result.quoteToken(), settled - 6, settled - 3, settled);
+        }
+    }
+
+    private static void assertXmlBlocks(String transcript, String contract, long first, long second, long last) {
+        String prefix = "http://localhost:8080/xml?contract=" + contract + "&block=";
+        assertEquals(List.of(prefix + first, prefix + second, prefix + last),
+                transcript.lines().filter(line -> line.contains(prefix))
+                        .map(line -> line.substring(line.indexOf(prefix))).toList());
     }
 
     private static void assertFinalBalances(LocalEvm chain, FXSpotTradeDemo.Result result) throws Exception {

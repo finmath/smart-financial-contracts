@@ -28,7 +28,7 @@ import org.web3j.protocol.core.methods.response.TransactionReceipt;
 import org.web3j.utils.Numeric;
 
 /**
- * Deploys, funds and settles a bilateral FX spot trade on a disposable local chain.
+ * Deploys, funds and settles a bilateral FX spot trade on local Anvil.
  * All token amounts are exact integers in their respective smallest units.
  */
 public final class FXSpotTradeDemo {
@@ -42,7 +42,7 @@ public final class FXSpotTradeDemo {
     private FXSpotTradeDemo() { }
 
     /**
-     * Runs the complete lifecycle, including building contracts and starting/stopping Anvil.
+     * Builds the contracts and runs the lifecycle on a temporary Anvil or the one at demo.anvilPort.
      * @param args optional path to the FX spot Foundry project
      * @throws Exception if building, a transaction or a verification fails
      */
@@ -51,12 +51,19 @@ public final class FXSpotTradeDemo {
             throw new IllegalArgumentException("Usage: FXSpotTradeDemo [path-to-fx-spot-trade]");
         }
         Path root = args.length == 1 ? Path.of(args[0]) : findRoot();
-        try (LocalEvm chain = LocalEvm.start(root.toAbsolutePath().normalize())) {
+        try (LocalEvm chain = LocalEvm.start(root, System.getProperty("demo.anvilPort"))) {
             run(chain, System.out);
         }
     }
 
     static Result run(LocalEvm chain, PrintStream out) throws Exception {
+        if (chain.ownsAnvil()) {
+            out.println("This temporary Anvil stops on exit. To inspect XML, start Anvil separately"
+                    + " and rerun with -Ddemo.anvilPort=8545.");
+        } else {
+            out.printf("Using existing Anvil at %s (chain ID %s). It will stay running.%n",
+                    chain.rpcUrl(), chain.chainId());
+        }
         String deployer = chain.accounts().get(0);
         String partyA = chain.accounts().get(1);
         String partyB = chain.accounts().get(2);
@@ -78,7 +85,8 @@ public final class FXSpotTradeDemo {
 
         out.println("\n3. Transfer BASE to Party B and QUOTE to Party A");
         chain.send(deployer, base, "transfer", List.of(new Address(partyB), new Uint256(BASE_FUNDING)));
-        chain.send(deployer, quote, "transfer", List.of(new Address(partyA), new Uint256(QUOTE_FUNDING)));
+        TransactionReceipt funded = chain.send(deployer, quote, "transfer",
+                List.of(new Address(partyA), new Uint256(QUOTE_FUNDING)));
         equal(BigInteger.ZERO, balance(chain, base, deployer), "Deployer BASE after distribution");
         equal(BigInteger.ZERO, balance(chain, quote, deployer), "Deployer QUOTE after distribution");
         verifyBalances(chain, base, quote, partyA, partyB, false);
@@ -92,7 +100,8 @@ public final class FXSpotTradeDemo {
         out.println("\n5. Approve the router for each party's outgoing token amount");
         // The router calls transferFrom on both tokens during confirmation.
         chain.send(partyA, quote, "approve", List.of(new Address(router), new Uint256(QUOTE_AMOUNT)));
-        chain.send(partyB, base, "approve", List.of(new Address(router), new Uint256(BASE_AMOUNT)));
+        TransactionReceipt approved = chain.send(partyB, base, "approve",
+                List.of(new Address(router), new Uint256(BASE_AMOUNT)));
         equal(QUOTE_AMOUNT, allowance(chain, quote, partyA, router), "Party A QUOTE allowance");
         equal(BASE_AMOUNT, allowance(chain, base, partyB, router), "Party B BASE allowance");
 
@@ -143,7 +152,24 @@ public final class FXSpotTradeDemo {
         printBalances(chain, out, base, quote, partyA, partyB);
         out.printf("Settlement transaction: %s%nSUCCESS: trade %s settled; balances and allowances verified.%n",
                 confirmation.getTransactionHash(), tradeId);
+        if (!chain.ownsAnvil()) {
+            out.printf("%nXML links require the ERC-8100 renderer running on localhost:8080 connected to %s.%n",
+                    chain.rpcUrl());
+            printXml(out, "Trade created", trade, created);
+            printXml(out, "Trade incepted", trade, inception);
+            printXml(out, "Trade settled", trade, confirmation);
+            printXml(out, "BASE funded", base, funded);
+            printXml(out, "BASE approved", base, approved);
+            printXml(out, "BASE settled", base, confirmation);
+            printXml(out, "QUOTE funded", quote, funded);
+            printXml(out, "QUOTE approved", quote, approved);
+            printXml(out, "QUOTE settled", quote, confirmation);
+        }
         return new Result(deployer, partyA, partyB, base, quote, factory, router, trade, tradeId, confirmation);
+    }
+
+    private static void printXml(PrintStream out, String label, String contract, TransactionReceipt receipt) {
+        out.printf("%-15s http://localhost:8080/xml?contract=%s&block=%s%n", label, contract, receipt.getBlockNumber());
     }
 
     static String inceptedTradeId(TransactionReceipt inception, String trade) {

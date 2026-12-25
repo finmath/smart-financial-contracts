@@ -21,7 +21,7 @@ To inspect that deployment in the ERC-8100 renderer, [run the framework demo aga
 ### Standalone settlement demo
 
 [`FXSpotTradeDemo`](demo/src/main/java/net/finmath/smartcontract/demo/FXSpotTradeDemo.java)
-runs the settlement sequence on a fresh local blockchain. It requires Java 17+,
+runs the settlement sequence on a fresh local blockchain by default. It requires Java 17+,
 Maven, and Foundry (`forge` and `anvil`) on `PATH`.
 
 From the repository root:
@@ -58,9 +58,31 @@ total supplies, and consumed allowances. Expected final balances are:
 | A | 1 | 8.90 |
 | B | 4 | 1.10 |
 
-The three actors use unlocked accounts on the demo's disposable Anvil chain.
-The runner stops its chain on completion or failure; deployments are temporary.
+The three actors use unlocked accounts. The runner stops its own Anvil on
+completion or failure, so the default deployment is temporary.
 Build and chain logs are written below `demo/target/`.
+
+#### Inspect XML at different blocks
+
+Leave [Anvil](#terminal-1--start-the-local-chain) and the
+[ERC-8100 renderer](#terminal-2--start-the-erc-8100-renderer) running on the
+same chain. From the repository root, run the standalone demo in a third terminal:
+
+```bash
+mvn -f solidity/erc-8100-examples/fx-spot-trade/demo/pom.xml -Ddemo.anvilPort=8545 compile exec:java
+```
+
+In an IDE, add `-Ddemo.anvilPort=8545` to the VM options for `FXSpotTradeDemo`.
+The demo uses the first three unlocked accounts on local Anvil (chain ID 1337
+or 31337) and leaves it running. Each run deploys new contracts.
+
+Open the printed `http://localhost:8080/xml?contract=…&block=…` links to compare
+the trade's `Phase` at creation (0), inception (1) and settlement (2). The BASE
+and QUOTE links show both tokens after funding, router approval and settlement.
+The links use transaction receipt blocks and remain usable while Anvil retains
+that history. The renderer is only needed when opening the links.
+
+#### Test the standalone demo
 
 To run the integration test, which also checks both ERC-20 transfer events in
 the confirmation receipt and rejection of a repeated confirmation:

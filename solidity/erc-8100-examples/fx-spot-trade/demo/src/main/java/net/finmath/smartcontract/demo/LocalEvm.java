@@ -57,6 +57,10 @@ final class LocalEvm implements AutoCloseable {
     }
 
     static LocalEvm start(Path root) throws Exception {
+        return start(root, null);
+    }
+
+    static LocalEvm start(Path root, String anvilPort) throws Exception {
         root = root.toAbsolutePath().normalize();
         if (!Files.isRegularFile(root.resolve("foundry.toml"))) {
             throw new IllegalArgumentException("Not an FX Spot Foundry project: " + root);
@@ -78,7 +82,8 @@ final class LocalEvm implements AutoCloseable {
         } finally {
             stopProcess(build);
         }
-        return startAnvil(root, root.resolve("out"), logs);
+        Path artifacts = root.resolve("out");
+        return anvilPort == null ? startAnvil(root, artifacts, logs) : attachAnvil(artifacts, anvilPort);
     }
 
     static LocalEvm startFramework(Path frameworkRoot) throws Exception {
