@@ -156,7 +156,8 @@ class FxSpotTradeXmlTest {
         validator.validate(partTemplate);
         assertEquals(createdXml, renderer.render(trade, createdBlock), "Historical snapshot changed");
         send(counterparty, trade, "confirmTrade", prepend("1", terms));
-        checkRendered(trade, block(), 2, "1", inceptor, position, payment, TERMS, SETTLEMENT);
+        BigInteger firstSettlement = block();
+        checkRendered(trade, firstSettlement, 2, "1", inceptor, position, payment, TERMS, SETTLEMENT);
         assertEquals(initialBase.add(position), balance(base, inceptor));
         assertEquals(initialQuote.add(payment), balance(quote, inceptor));
         assertEquals(initialBase.subtract(position), balance(base, counterparty));
@@ -178,10 +179,11 @@ class FxSpotTradeXmlTest {
         checkPart(trade, block(), 2, 3, counterparty, position.negate(), payment.negate(),
                 otherTerms, otherSettlement);
         // Check discovery and composition at the same block, including historical snapshots.
-        checkIndex(trade, createdBlock, 0, List.of());
-        checkIndex(trade, inception, 1, List.of("1"));
-        checkIndex(trade, secondInception, 2, List.of("2"));
-        checkIndex(trade, block(), 2, List.of());
+        checkIndex(trade, createdBlock, List.of());
+        checkIndex(trade, inception, List.of("1"), 1);
+        checkIndex(trade, firstSettlement, List.of(), 2);
+        checkIndex(trade, secondInception, List.of("2"), 2, 1);
+        checkIndex(trade, block(), List.of(), 2, 3);
         assertEquals(initialBase.add(position), balance(base, inceptor));
         assertEquals(initialQuote.add(payment), balance(quote, inceptor));
     }
@@ -238,7 +240,7 @@ class FxSpotTradeXmlTest {
         assertEquals("keccak256-" + Numeric.toHexString(Hash.sha3(stylesheet)), docs.getAttribute("integrity"));
     }
 
-    private static void checkIndex(String trade, BigInteger block, int expectedLast, List<String> expectedOpen)
+    private static void checkIndex(String trade, BigInteger block, List<String> expectedOpen, int... expectedPhases)
             throws Exception {
         String xml = renderer.render(trade, block, BigInteger.ZERO);
         validator.validate(xml);
@@ -256,36 +258,35 @@ class FxSpotTradeXmlTest {
         for (int i = 0; i < open.getLength(); i++) {
             assertEquals(expectedOpen.get(i), open.item(i).getTextContent());
         }
-        BigInteger last = new BigInteger(text(index, "LastTradeId"));
-        assertEquals(BigInteger.valueOf(expectedLast), last);
-        Element range = (Element) index.getElementsByTagNameNS(EVM, "part-range").item(0);
-        assertNotNull(range);
+        String last = text(index, "LastTradeId");
+        assertEquals(Integer.toString(expectedPhases.length), last);
+        var ranges = index.getElementsByTagNameNS(EVM, "part-range");
+        assertEquals(1, ranges.getLength());
+        Element range = (Element) ranges.item(0);
         assertEquals("1", range.getAttribute("first"));
-        assertEquals(last.toString(), range.getAttribute("last"));
+        assertEquals(last, range.getAttribute("last"));
 
-        // Renderer 2.8.0 binds the range but leaves inclusion to the consumer.
-        Document state = parse(renderer.render(trade, block));
-        Element include = (Element) state.getElementsByTagNameNS(EVM, "include-parts").item(0);
-        assertNotNull(include);
-        assertEquals(range.getAttribute("first"), include.getAttribute("first"));
-        assertEquals(range.getAttribute("last"), include.getAttribute("last"));
-        Element trades = (Element) include.getParentNode();
-        assertEquals("Trades", trades.getLocalName());
-        for (BigInteger id = BigInteger.ONE; id.compareTo(last) <= 0; id = id.add(BigInteger.ONE)) {
-            Document part = parse(renderer.render(trade, block, id));
-            assertEquals(id.toString(), text(part, "TradeId"));
-            assertEquals(expectedOpen.contains(id.toString()), "1".equals(text(part, "Phase")));
+        String stateXml = renderer.render(trade, block);
+        validator.validate(stateXml);
+        Document state = parse(stateXml);
+        assertEquals(block.toString(), state.getDocumentElement().getAttributeNS(EVM, "block-number"));
+        assertEquals(0, state.getElementsByTagNameNS(EVM, "include-parts").getLength());
+        Element trades = (Element) state.getElementsByTagNameNS(FX, "Trades").item(0);
+        assertNotNull(trades);
+        var included = trades.getElementsByTagNameNS(FX, "FxSpotTrade");
+        assertEquals(expectedPhases.length, included.getLength());
+        for (int i = 0; i < included.getLength(); i++) {
+            Element part = (Element) included.item(i);
+            assertSame(trades, part.getParentNode());
+            assertEquals(Integer.toString(i + 1), text(part, "TradeId"));
+            assertEquals(Integer.toString(expectedPhases[i]), text(part, "Phase"));
+            for (String name : List.of("chain-id", "contract-address", "block-number")) {
+                assertEquals(state.getDocumentElement().getAttributeNS(EVM, name), part.getAttributeNS(EVM, name), name);
+            }
             for (String shared : List.of("SettlementRouter", "Parties", "Tokens")) {
                 assertEquals(text(index, shared), text(part, shared));
             }
-            trades.insertBefore(state.importNode(part.getDocumentElement(), true), include);
         }
-        trades.removeChild(include);
-        assertEquals(0, state.getElementsByTagNameNS(EVM, "include-parts").getLength());
-        assertEquals(expectedLast, trades.getElementsByTagNameNS(FX, "FxSpotTrade").getLength());
-        StringWriter composed = new StringWriter();
-        TransformerFactory.newInstance().newTransformer().transform(new DOMSource(state), new StreamResult(composed));
-        validator.validate(composed.toString());
     }
 
     private static void checkPart(String trade, BigInteger block, int id, int phase, String inceptor,
@@ -374,7 +375,11 @@ class FxSpotTradeXmlTest {
     }
 
     private static String text(Document doc, String name) {
-        return doc.getElementsByTagNameNS(FX, name).item(0).getTextContent();
+        return text(doc.getDocumentElement(), name);
+    }
+
+    private static String text(Element element, String name) {
+        return element.getElementsByTagNameNS(FX, name).item(0).getTextContent();
     }
 
     private static Document parse(String xml) throws Exception {
