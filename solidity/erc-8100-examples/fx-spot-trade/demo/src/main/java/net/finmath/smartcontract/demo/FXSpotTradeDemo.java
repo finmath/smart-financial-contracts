@@ -182,7 +182,7 @@ public final class FXSpotTradeDemo {
         out.println("Index (settled) " + index + confirmation.getBlockNumber());
 
         String part = parts + tradeId + "&block=";
-        out.printf("%nRequired part XML for trade %s%n", tradeId);
+        out.printf("%nRequired part XML for trade %s (renderer 2.9.0 also includes it in /xml)%n", tradeId);
         out.println("Part (incepted) " + part + inception.getBlockNumber());
         out.println("Part (settled)  " + part + confirmation.getBlockNumber());
         out.println();

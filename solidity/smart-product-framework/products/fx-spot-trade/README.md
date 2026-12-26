@@ -56,7 +56,7 @@ anvil --host 127.0.0.1 --port 8545 --chain-id 1337
 
 ```sh
 jbang --java 21 -Dethereum.rpcUrl=http://127.0.0.1:8545 -Dethereum.chainId=1337 \
-  net.finmath:representable-contract-state-web:2.8.0
+  net.finmath:representable-contract-state-web:2.9.0
 ```
 
 **Terminal 3** — From the repository root, build the framework once and run
@@ -75,6 +75,8 @@ contracts on each run and leaves the node running. Keep both services open.
 
 Open the links printed at the end of the run. Each uses the corresponding
 transaction's block number, so you can compare earlier states after settlement.
+Renderer 2.9.0 includes the trade history under `Trades` in `/xml`.
+Use `/xml/part` to inspect the index or a single trade at the same block.
 
 | Link | Renderer endpoint | What to look for |
 | --- | --- | --- |

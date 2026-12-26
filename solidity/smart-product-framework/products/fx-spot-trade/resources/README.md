@@ -59,11 +59,11 @@ empties the list and preserves `LastTradeId`. Rendering the index never scans
 history. The existing `/xml` view still shows the latest lifecycle and terms
 alongside the open list.
 
-In both envelopes, `Trades` uses `evmstate:include-parts` to include all records
-from 1 through `lastTradeId()` in order at the same block. Renderer 2.8.0 fills
-the bounds but leaves this element in place. Resolve it before treating the
-trade history as complete. The inherited operator approvals cannot be enumerated
-and remain outside the XML.
+In both envelopes, renderer 2.9.0 resolves `evmstate:include-parts` in `/xml`.
+`Trades` contains the records from 1 through `lastTradeId()` in ascending order
+at the requested block. It is empty before the first inception. The index
+retains `evmstate:part-range`. The inherited operator approvals cannot be
+enumerated and remain outside the XML.
 
 Use the decimal trade ID directly as the ERC-8100 `partid`. Part numbers are
 `namespace * 10^64 + localId`. Namespace 0 uses ID 0 for the index and IDs

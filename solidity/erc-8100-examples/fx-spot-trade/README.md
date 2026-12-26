@@ -271,12 +271,12 @@ Leave Anvil running.
 
 ## Terminal 2 — start the ERC-8100 renderer
 
-The current renderer example uses release `2.8.0` and Java 21.
+The current renderer example uses release `2.9.0` and Java 21.
 
 Run:
 
 ```bash
-jbang --java 21 -Dethereum.rpcUrl=http://127.0.0.1:8545 -Dethereum.chainId=1337 net.finmath:representable-contract-state-web:2.8.0
+jbang --java 21 -Dethereum.rpcUrl=http://127.0.0.1:8545 -Dethereum.chainId=1337 net.finmath:representable-contract-state-web:2.9.0
 ```
 
 Leave the renderer running. It serves rendered contract state on port 8080.
@@ -546,7 +546,7 @@ Reload the two live token views (opened in step 3.1).
 The `Allowances` collections now contain the exact settlement permissions.
 
 ```text
-<ERC20TokenExample xmlns="urn:example:erc20-token" xmlns:evmstate="urn:evm:state:1.0" evmstate:block-number="45" evmstate:chain-id="1337" evmstate:contract-address="0xa85233C63b9Ee964Add6F2cffe00Fd84eb32338f" evmstate:renderer-id="net.finmath.smartcontracts.representablestate.xml.EvmXmlRenderer" evmstate:renderer-url="http://finmath.gitlab.io/representable-contract-state" evmstate:renderer-version="2.8.0">
+<ERC20TokenExample xmlns="urn:example:erc20-token" xmlns:evmstate="urn:evm:state:1.0" evmstate:block-number="45" evmstate:chain-id="1337" evmstate:contract-address="0xa85233C63b9Ee964Add6F2cffe00Fd84eb32338f" evmstate:renderer-id="net.finmath.smartcontracts.representablestate.xml.EvmXmlRenderer" evmstate:renderer-url="http://finmath.gitlab.io/representable-contract-state" evmstate:renderer-version="2.9.0">
 	<Metadata>
 		<Name>Example Base Token</Name>
 		<Symbol>BASE</Symbol>
@@ -946,14 +946,17 @@ and the new amounts and text. The ID is `"2"` on the direct settlement path, or
 2 BASE and 7.78 QUOTE; Party B holds 3 BASE and 2.22 QUOTE. Both exact allowances
 are again fully consumed.
 
-Read the index and both trades at the **same block**. Part 0 is an alias for
-`statePartIndexXmlTemplate()`. It lists `LastTradeId`, `evmstate:part-range`
-and `OpenTrades`. Every ID from 1 through `LastTradeId` has a
-part, including canceled trades. Each part retains its own terms even after
+Renderer 2.9.0 includes every trade in ID order under `Trades` in `/xml`.
+Compare this history with the index and individual trades at the **same block**.
+
+Part 0 is an alias for `statePartIndexXmlTemplate()`. It lists `LastTradeId`,
+`evmstate:part-range` and `OpenTrades`. Every ID from 1 through `LastTradeId`
+has a part, including canceled trades. Each part retains its own terms even after
 the next inception. A block before a trade's inception has no part for that ID.
 
 ```bash
 BLOCK=$(cast block-number --rpc-url "$RPC_URL")
+curl -fsS "http://localhost:8080/xml?contract=$TRADE&block=$BLOCK"
 for ID in 0 "$TRADE_ID" "$SECOND_TRADE_ID"; do
   curl -fsS "http://localhost:8080/xml/part?contract=$TRADE&partid=$ID&block=$BLOCK"
 done
