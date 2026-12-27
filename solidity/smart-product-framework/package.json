@@ -1,14 +1,35 @@
 {
   "name": "@finmath.net/smart-product-framework",
-  "version": "1.0.0",
-  "description": "Smart Product Framework and reference financial contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Solidity building blocks for financial products, factories, trading programs and ERC-8100 state representations",
   "scripts": {
     "build": "hardhat build",
-    "test": "hardhat test"
+    "test": "hardhat test",
+    "package": "node npm/pack.mjs",
+    "test:package": "node npm/pack.mjs --test"
   },
-  "keywords": [],
-  "author": "",
+  "author": "Christian P. Fries, Raphael Prandtl",
   "license": "SEE LICENSE IN README.md",
+  "homepage": "https://github.com/finmath/smart-financial-contracts/tree/main/solidity/smart-product-framework#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/finmath/smart-financial-contracts.git",
+    "directory": "solidity/smart-product-framework"
+  },
+  "keywords": [
+    "Solidity",
+    "Smart Product Framework",
+    "Financial Contracts",
+    "ERC-8100",
+    "ERC-6123"
+  ],
+  "bugs": {
+    "url": "https://github.com/finmath/smart-financial-contracts/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22.13.0"
   },
@@ -38,6 +59,5 @@
   "type": "module",
   "optionalDependencies": {
     "@nomicfoundation/solidity-analyzer-linux-x64-gnu": "0.1.1"
-  },
-  "private": true
+  }
 }

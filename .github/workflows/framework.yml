@@ -47,6 +47,8 @@ jobs:
         run: npm run build
       - name: Test contracts and deployment limits
         run: npm test
+      - name: Install and test the framework tarball in a clean consumer
+        run: npm run test:package
       - name: Set up Anvil for the framework FX walkthrough
         uses: foundry-rs/foundry-toolchain@v1
         with:

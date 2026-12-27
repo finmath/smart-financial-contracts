@@ -1,5 +1,12 @@
 # Smart Product Framework
 
+By Christian P. Fries and Raphael Prandtl.
+
+The [npm package](npm/README.md) provides the framework, fixed-income and FX
+modules, and a [payment notice example](examples/PaymentNotice.sol) showing how
+to implement a product and factory. See [Packaging and publishing](#packaging-and-publishing)
+for the release commands.
+
 This directory contains the Smart Product Framework and demo implementations
 originally distributed through the ERC-8100 repository
 (`representable-contract-state`). The maintained core includes product definitions,
@@ -29,7 +36,7 @@ document at their first successful inception. [PlantUML source](doc/smart-produc
 ## Source dependencies
 
 The [base](base/) is independent of the product implementations. Hardhat compiles
-`base/`, `products/` and `mocks/` together. The bond and FX products both inherit
+`base/`, `products/`, `examples/` and `mocks/` together. The bond and FX products both inherit
 [AbstractProduct](base/products/AbstractProduct.sol) for ERC-8100 representation.
 The FX product also inherits the [reusable trade](products/fx-spot-trade/FxSpotTrade.sol)
 in the same folder. The standalone Foundry example links to this working copy,
@@ -81,6 +88,39 @@ forge test
 
 The example guides describe the product lifecycles and ERC-8100 representation.
 See the [example index](../erc-8100-examples/README.md) for the earlier atomic swap and standalone XML templates.
+
+## Packaging and publishing
+
+The Hardhat workspace is private. [The packaging script](npm/pack.mjs) copies
+the public sources into a temporary directory, using the name, version, authors
+and dependency versions from [package.json](package.json). The archive contains
+the reusable base, `modules/fixed-income/`, `modules/fx/`, `examples/PaymentNotice.sol`,
+the envelope schema, the parameter glossary and license notices. The concrete
+bond and FX products, DvP integrations, clients and test tooling stay in this repository.
+
+Run the release checks from the repository root with Node.js 22.13 or later.
+
+```sh
+cd solidity/smart-product-framework
+npm ci
+npm test
+npm run test:package
+archive="dist/finmath.net-smart-product-framework-$(npm pkg get version | tr -d '"').tgz"
+npm publish --dry-run --access public "$archive"
+```
+
+`npm run test:package` installs the tarball in a temporary consumer outside
+the checkout, compiles all packaged Solidity sources and runs the coupon
+tests against the installed module. It writes the verified tarball to `dist/`.
+For a local archive without the consumer check, use `npm run package`.
+
+After reviewing the dry run, use an npm account with publish access to
+`@finmath.net` and publish that same archive from the same shell.
+
+```sh
+npm whoami
+npm publish --access public "$archive"
+```
 
 ## Developing against local ERC changes
 

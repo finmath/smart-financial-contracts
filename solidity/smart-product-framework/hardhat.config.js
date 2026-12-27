@@ -9,7 +9,7 @@ const libraryCompiler = {
 // Tests run on an isolated chain with normal deployment-size limits.
 export default defineConfig({
   plugins: [hardhatToolboxMochaEthers],
-  paths: { sources: { solidity: ["base", "products", "mocks"] } },
+  paths: { sources: { solidity: ["base", "products", "examples", "mocks"] } },
   defaultNetwork: "default",
   networks: {
     default: { type: "edr-simulated", chainType: "l1", allowUnlimitedContractSize: false }

@@ -95,13 +95,13 @@ npm install --save-prod --save-exact @finmath.net/sdc@0.10.0 @finmath.net/dvp@0.
 Regenerate event decoders for the indexed ERC-7573 events and retain the old
 ABI for existing deployments.
 
-## Before publishing the framework
+## Publishing the framework
 
-The base and products share a private npm package. Review the
-bond's dependency on `demo/DemoAssetLocking.sol` before excluding demo files.
-Limit the package contents to the intended sources, resources, client and
-notices. Install a packed tarball in a clean consumer project and compile both
-products without access to this repository.
+The private Hardhat workspace builds a public Solidity source package.
+The [release checks](../../solidity/smart-product-framework/README.md#packaging-and-publishing)
+install the tarball in a clean consumer and compile the base, the fixed-income
+and FX modules, and the payment notice example. The concrete bond and FX
+products and their deployment integrations remain in the workspace.
 
 ## Build and validation
 

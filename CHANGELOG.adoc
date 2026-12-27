@@ -5,6 +5,9 @@
 === Added
 - Smart Product Framework and its demo implementations that were originally
   distributed through the ERC-8100 repository (`representable-contract-state`).
+- A public npm package build for `@finmath.net/smart-product-framework` with
+  the reusable Solidity base, fixed-income and FX modules, and a `PaymentNotice`
+  product and factory. The release check compiles the tarball in a clean consumer.
 - Runnable original ERC-8100 bond and interest-rate-swap demos with isolated
   dependencies and lifecycle tests in `solidity/legacy/smart-product-framework/`.
 - Functional `FixedRateBond` and factory example using an
