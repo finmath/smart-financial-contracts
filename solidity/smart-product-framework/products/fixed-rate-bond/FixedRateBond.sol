@@ -514,9 +514,8 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
 
     /**
      * @notice Returns the coupon amount payable for a period.
-     * @dev ACT/ACT ICMA is calculated and rounded down per calculation amount, which equals
-     *      specifiedDenomination. Multiply that coupon by the number of tradable units only
-     *      after rounding, including for a short first period. Amounts use amountScale.
+     * @dev The ACT/ACT ICMA coupon is rounded half-up to amountScale per specifiedDenomination,
+     *      including for a short first period. The rounded amount is then multiplied by the unit count.
      * @param index Zero-based index of the coupon period.
      */
     function couponAmount(uint256 index) public view returns (uint256) {
@@ -580,7 +579,7 @@ contract FixedRateBond is AbstractProduct, DemoAssetLocking, ISDCTrade, TradeAut
     }
 
     /// @notice Following payment dates and ACT/ACT ICMA amounts per specified denomination.
-    /// @dev Each amount is rounded down to amountScale before multiplication by the unit count.
+    /// @dev Each amount is rounded half-up to amountScale before multiplication by the unit count.
     ///      couponAmount(index) equals this schedule's amount times assetTokenAmount().
     function couponSchedule() external view returns (CouponPayment[] memory) {
         CouponPayment[] memory payments = new CouponPayment[](couponPeriods.length);

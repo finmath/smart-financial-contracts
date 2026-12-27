@@ -54,6 +54,9 @@
 - The linked `FixedRateBondSpec` validates terms and coupon schedules once per issuance. The bond
   calculates the amount due and provides its document views.
   `FixedRateBondCouponSettlement` handles coupon payment requests and outcomes.
+- `CouponMath` now rounds ACT/360, ACT/365 Fixed and ACT/ACT ICMA coupons half-up
+  once per calculation amount. New fixed-rate bonds multiply the rounded coupon
+  per denomination by the number of units.
 - FX Spot Trade instances support repeated bilateral trades with fixed tokens, parties and
   settlement router, one pending quote at a time, retained per-trade history and
   lifetime-unique identifiers. Router registration persists across trades.

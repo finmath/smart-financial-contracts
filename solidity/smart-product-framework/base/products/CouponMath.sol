@@ -3,8 +3,8 @@ pragma solidity ^0.8.24;
 
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
-/// @notice Fixed-rate coupons for bonds and swap legs, rounded down once per calculation amount.
-/// @dev Rates are percentages with `scale` decimal places. For example, 41296 at scale 4 is 4.1296%.
+/// @notice Fixed-rate coupons for bonds and swap legs, rounded half-up once per calculation amount.
+/// @dev Rates are percentages with `rateScale` decimal places. For example, 41296 at scale 4 is 4.1296%.
 ///      Day counts are whole calendar days from the unadjusted accrual schedule.
 library CouponMath {
     enum DayCount { Actual360, Actual365Fixed, ActualActualICMA }
@@ -29,7 +29,7 @@ library CouponMath {
         return "ICMA_ACT/ACT";
     }
 
-    /// @notice Coupon per unit, rounded down once after applying the day-count fraction.
+    /// @notice Coupon per unit, rounded half-up to the nearest minor unit after applying the day-count fraction.
     /// @dev ICMA supports regular and short accruals within one regular reference period.
     ///      The scaled denominator and the final amount must fit in uint256.
     function amountPerUnit(uint256 principal, uint256 rate, uint8 rateScale, DayCount convention, AccrualPeriod memory period)
@@ -45,7 +45,10 @@ library CouponMath {
         // Carry the remainder so full-width principal and rate are valid whenever the result fits.
         uint256 quotient = Math.mulDiv(principal, rate, denominator);
         uint256 remainder = mulmod(principal, rate, denominator);
-        return quotient * accrualDays + Math.mulDiv(remainder, accrualDays, denominator);
+        uint256 amount = quotient * accrualDays + Math.mulDiv(remainder, accrualDays, denominator);
+        // The factor of 100 makes the denominator even. Halving it avoids doubling a full-width remainder.
+        if (mulmod(remainder, accrualDays, denominator) >= denominator / 2) ++amount;
+        return amount;
     }
 
     function _yearDenominator(DayCount convention, AccrualPeriod memory period) private pure returns (uint256) {

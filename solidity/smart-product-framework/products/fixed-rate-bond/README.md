@@ -251,9 +251,10 @@ discovers the schema provider and shared glossary, then issues and verifies a bo
    Failure returns the units without paying cash. Missing balances or allowances
    leave the attempt recoverable once the participant supplies them.
 4. On a coupon payment date, the buyer calls `payCoupon`. The issuer approves that
-   payment and the operator completes and settles it. Amounts use ACT/ACT ICMA,
-   including a short first period, with rounding down per denomination before
-   multiplication by the number of units.
+   payment and the operator completes and settles it. The bond calculates the
+   ACT/ACT ICMA coupon per denomination, including any short first period.
+   It rounds half-up to the nearest minor currency unit, then multiplies by
+   the number of units.
 5. At maturity, the issuer requests redemption through `requestTradeTermination`,
    offering the negative redemption amount from the issuer's perspective. The buyer
    accepts through `confirmTradeTermination`, repeating the trade identifier,
@@ -310,6 +311,8 @@ bond creation code. Deploy the creator and link its address into the factory.
 The factory is the deployer recorded by each new bond. Factories using the same
 implementation can reuse the deployed libraries and creator on that chain.
 
+Deploy `FixedRateBondSpec` and `FixedRateBondCreator` from the same build so
+issuance checks and payments apply the same coupon rounding rule.
 Each bond constructor calls the linked `FixedRateBondSpec.validate` once to
 check its terms and schedule. The largest aggregate coupon must fit the
 payment adapter's positive `int256` range. Only the first period can be short,

@@ -60,9 +60,9 @@ The pure function `CouponMath.amountPerUnit(principal, rate, rateScale, conventi
 | ACT/365 Fixed | Actual calendar days in the accrual period | 365, including in leap years |
 | ACT/ACT ICMA within one reference period | Actual calendar days in the accrual period | Days in the regular reference period × coupons per year |
 
-The library validates the inputs for the selected convention and represents the year fraction as a ratio of integers. For a scaled percentage rate, the coupon per unit is `floor(principal × rate × numerator / (100 × 10^rateScale × denominator))`. The calculation preserves precision until this final rounding step. Actual days come from UTC calendar dates. Explicit reference dates let the generic interface represent short periods. Long ICMA stubs would require multiple reference periods. This bond supports regular ICMA periods and an optional short first period. [Calculation rules](../../base/products/CouponMath.sol)
+For all three conventions the exact coupon per unit is `principal × rate × numerator / (100 × 10^rateScale × denominator)`. The library preserves the full fraction, then rounds half-up once to the nearest minor currency unit. A fraction of exactly 0.5 rounds up. Actual days come from UTC calendar dates. Explicit reference dates let the generic interface represent short periods. Long ICMA stubs would require multiple reference periods. This bond supports regular ICMA periods and an optional short first period. [Calculation rules](../../base/products/CouponMath.sol)
 
-The compiler inlines `CouponMath.amountPerUnit` in the bond. Both coupon queries and payment requests use this local calculation. `couponSchedule()` reports the rounded coupon per unit. `couponAmount(index)` multiplies it by the number of units to determine the total due. In the test case, three units at 206 minor currency units each yield 618. Calculating on the aggregate nominal amount would yield 619. [Coupon test cases](../../test/CouponMath.t.sol)
+The compiler inlines `CouponMath.amountPerUnit` in both the issuance validator and the bond. `couponSchedule()` reports the rounded coupon per unit. `couponAmount(index)` multiplies it by the number of units to determine the payment due. In the demo, the regular coupon of 206.500648 minor units rounds to 207 per denomination. Three units therefore pay 621. Rounding the aggregate amount instead would give 620. [Coupon test cases](../../test/CouponMath.t.sol)
 
 `FixedRateBondCouponSettlement` checks the payment request, associates the payment ID with the coupon and handles callbacks from the payment module. On success or failure it verifies the released key and records the outcome in the payment status. The bond performs the ERC-6123 handshake and exposes the document status, payment frequency and state version. [Coupon settlement](FixedRateBondCouponSettlement.sol) · [Fixed-rate bond](FixedRateBond.sol)
 
@@ -80,7 +80,7 @@ The implementation must meet five acceptance criteria.
 
 ### Contract sizes in the build with an optional schema provider
 
-In the measured Solidity 0.8.26 framework build, `FixedRateBondFactory` used 1,935 bytes of runtime code. The reusable `FixedRateBondSchemas` used another 8,838 bytes and was needed only for generic forms. The creator used 23,239 bytes and each bond instance used 19,268 bytes.
+In the Solidity 0.8.26 framework build with half-up coupon rounding, `FixedRateBondFactory` used 1,962 bytes of runtime code. The reusable `FixedRateBondSchemas` used another 8,838 bytes and was needed only for generic forms. The creator used 24,309 bytes, leaving 267 bytes under the runtime code limit. Each bond instance used 20,038 bytes.
 
 ### Historical contract sizes before the schema provider
 

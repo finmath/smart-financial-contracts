@@ -99,14 +99,14 @@ describe("FixedRateBond with local demo integrations", function () {
         expect(await token.balanceOf(issuer.address)).to.equal(3n);
 
         // Three denominations; the first ACT/ACT ICMA period is 91/182 of a regular half year.
-        // Regular coupon = 10001 * 4.1296% / 2 = 206.500648 -> 206 minor units per token.
+        // Regular coupon = 10001 * 4.1296% / 2 = 206.500648 -> 207 minor units per token.
         // Short coupon = 103.250324 -> 103, rounded before multiplying by the three tokens.
         expect(await bond.assetTokenAmount()).to.equal(3n);
         expect(await bond.couponPeriodCount()).to.equal(2n);
         expect(await bond.couponAmount(0)).to.equal(309n);
-        expect(await bond.couponAmount(1)).to.equal(618n);
+        expect(await bond.couponAmount(1)).to.equal(621n);
         const schedule = await bond.couponSchedule();
-        expect(schedule.map(coupon => coupon.amount)).to.deep.equal([103n, 206n]);
+        expect(schedule.map(coupon => coupon.amount)).to.deep.equal([103n, 207n]);
         expect(schedule.map(coupon => coupon.paymentDate)).to.deep.equal([DEMO_DATES.firstCoupon, DEMO_DATES.maturity]);
         expect(await bond.settlementAmount()).to.equal(29_552n);
         expect(await bond.finalRedemptionAmount()).to.equal(30_003n);
@@ -162,8 +162,8 @@ describe("FixedRateBond with local demo integrations", function () {
         expect(await token.balanceOf(buyer.address)).to.equal(0n);
         expect(await token.totalSupply()).to.equal(3n);
         expect(await token.balanceOf(bond.target)).to.equal(0n);
-        expect(await cash.balanceOf(issuer.address)).to.equal(98_622n);
-        expect(await cash.balanceOf(buyer.address)).to.equal(101_378n);
+        expect(await cash.balanceOf(issuer.address)).to.equal(98_619n);
+        expect(await cash.balanceOf(buyer.address)).to.equal(101_381n);
         expect(await cash.balanceOf(payment.target)).to.equal(0n);
         await expect(bond.connect(issuer).requestTradeTermination(await bond.tradeId(), issuer.address, -30_003n, "maturity"))
             .to.be.revertedWithCustomError(bond, "InvalidPositionState");
@@ -715,8 +715,8 @@ describe("FixedRateBond with local demo integrations", function () {
             coupon ??= await startCoupon(1);
             await paySuccessfulAttempt(coupon);
             expect(await bond.couponPaymentStatus(1)).to.equal(2n);
-            expect(await cash.balanceOf(issuer.address)).to.equal(issuerCash - 618n);
-            expect(await cash.balanceOf(buyer.address)).to.equal(buyerCash + 618n);
+            expect(await cash.balanceOf(issuer.address)).to.equal(issuerCash - 621n);
+            expect(await cash.balanceOf(buyer.address)).to.equal(buyerCash + 621n);
             expect(await bond.positionState()).to.equal(POSITION.repaid);
             expect(await token.balanceOf(issuer.address)).to.equal(issuerUnits);
         });
@@ -855,6 +855,9 @@ describe("FixedRateBond with local demo integrations", function () {
         const atLimit = await ethers.getContractAt("FixedRateBond", issued.product);
         expect(await atLimit.couponAmount(0)).to.equal(max);
         await expect(issue({ interestRate: max + 1n }, [period])).to.be.revertedWithCustomError(bond, "InvalidAmount");
+        // The exact coupon is max + 0.5. Half-up rounding puts it outside the signed payment range.
+        await expect(issue({ initialAggregateAmount: 500_000n, specifiedDenomination: 500_000n,
+            interestRate: 2n * max + 1n }, [period])).to.be.revertedWithCustomError(bond, "InvalidAmount");
 
         // A single short stub still fits. In a semiannual plan with two units the later full coupon exceeds the limit.
         await expect(issue({ interestRate: max + 1n }, [{ ...period, startDate: DEMO_DATES.firstCoupon }]))
