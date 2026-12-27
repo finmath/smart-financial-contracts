@@ -6,7 +6,7 @@ pragma solidity ^0.8.24;
 import {IProductOffering} from "./IProductOffering.sol";
 import {ProductLib} from "../products/ProductLib.sol";
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import {IParticipantRegistry} from "../participantRegistry/IParticipantRegistry.sol";
 import {IProductDefinitionRegistry} from "../productDefinitionRegistry/IProductDefinitionRegistry.sol";

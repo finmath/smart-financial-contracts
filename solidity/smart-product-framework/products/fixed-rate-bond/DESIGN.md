@@ -80,7 +80,7 @@ The implementation must meet five acceptance criteria.
 
 ### Contract sizes in the build with an optional schema provider
 
-In the Solidity 0.8.26 framework build with half-up coupon rounding, `FixedRateBondFactory` used 1,962 bytes of runtime code. The reusable `FixedRateBondSchemas` used another 8,838 bytes and was needed only for generic forms. The creator used 24,309 bytes, leaving 267 bytes under the runtime code limit. Each bond instance used 20,038 bytes.
+With Solidity 0.8.26 and OpenZeppelin Contracts 5.0.2, `FixedRateBondFactory` uses 1,962 bytes of runtime code. The optional `FixedRateBondSchemas` library for generic forms uses 8,786 bytes. The creator uses 24,110 bytes, leaving 466 bytes under the runtime code limit. Each bond instance uses 19,839 bytes. The [deployment size tests](../../test/FixedRateBondSizeTest.js) check all four artifacts.
 
 ### Historical contract sizes before the schema provider
 

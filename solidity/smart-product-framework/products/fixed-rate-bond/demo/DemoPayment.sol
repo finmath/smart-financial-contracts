@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IDecryptionContractInceptionCallback} from "@finmath.net/dvp/contracts/IDecryptionContractInceptionCallback.sol";
@@ -34,9 +34,10 @@ contract DemoPayment is Ownable, ReentrancyGuard {
     event PaymentIncepted(uint256 indexed id, address payer, address payee, uint256 amount);
     event PaymentCompleted(uint256 indexed id, bool success, bytes key);
 
-    constructor(address owner_, address cashToken_) {
-        require(owner_ != address(0) && cashToken_.code.length != 0, "configuration required");
-        _transferOwnership(owner_);
+    constructor(address owner_, address cashToken_) Ownable(owner_) {
+        // Earlier deployments counted both the deployer and the designated owner.
+        oracleConfigurationVersion = 2;
+        require(cashToken_.code.length != 0, "configuration required");
         cashToken = IERC20(cashToken_);
     }
 

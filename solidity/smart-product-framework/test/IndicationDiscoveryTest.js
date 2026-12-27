@@ -372,7 +372,7 @@ describe("Indication discovery", function () {
 
     it("rolls back all discovery entries after unauthorized or partially processed publications", async function () {
         await expect(curves.connect(outsider).publishCurveIndications("Denied", [quote("A")]))
-            .to.be.revertedWith("Ownable: caller is not the owner");
+            .to.be.revertedWithCustomError(curves, "OwnableUnauthorizedAccount").withArgs(outsider.address);
         await expect(publish("Invalid", [quote("A"), quote("Bad<symbol")]))
             .to.be.revertedWithCustomError(curves, "InvalidCharacter").withArgs("symbol");
         expect(await curves.indicationCount()).to.equal(0n);
@@ -389,9 +389,9 @@ describe("Indication discovery", function () {
         expect((await curves.getQuoteStates(id, 0n, 100n)).map(s => s.symbolId)).to.deep.equal([symbolId("Original")]);
         expect((await curves.activeQuotes(id))[0].symbol).to.equal("Original");
         await expect(curves.connect(outsider).addCurveQuote(id, quote("Denied")))
-            .to.be.revertedWith("Ownable: caller is not the owner");
+            .to.be.revertedWithCustomError(curves, "OwnableUnauthorizedAccount").withArgs(outsider.address);
         await expect(curves.connect(outsider).setIndicationStatus(id, SUSPENDED))
-            .to.be.revertedWith("Ownable: caller is not the owner");
+            .to.be.revertedWithCustomError(curves, "OwnableUnauthorizedAccount").withArgs(outsider.address);
         await expect(curves.setIndicationStatus(id, ARCHIVED))
             .to.be.revertedWithCustomError(curves, "InvalidStatusTransition").withArgs(ACTIVE, ARCHIVED);
         await expect(curves.updateCurveQuote(id, quote("Original", { currency: "EUR<" })))

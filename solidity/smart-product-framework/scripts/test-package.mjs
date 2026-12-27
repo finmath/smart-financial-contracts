@@ -49,13 +49,15 @@ function testPackage(archive) {
         }
 
         const npmFilesToBuild = paths.filter(path => path.endsWith(".sol")).map(path => `${name}/${path}`);
-        const solidity = { version: "0.8.26", settings: { optimizer: { enabled: true, runs: 200 } }, npmFilesToBuild };
-        writeFileSync(join(cwd, "hardhat.config.js"), `export default ${JSON.stringify({ solidity })};\n`);
-
         const tests = readFileSync("test/CouponMath.t.sol", "utf8")
             .replace("../modules/fixed-income/CouponMath.sol", `${name}/modules/fixed-income/CouponMath.sol`);
         writeFileSync(join(cwd, "test/CouponMath.t.sol"), tests);
-        npm("test");
+
+        for (const version of ["0.8.24", "0.8.26"]) {
+            const solidity = { version, settings: { optimizer: { enabled: true, runs: 200 } }, npmFilesToBuild };
+            writeFileSync(join(cwd, "hardhat.config.js"), `export default ${JSON.stringify({ solidity })};\n`);
+            npm("test");
+        }
     } finally {
         rmSync(cwd, { recursive: true, force: true });
     }

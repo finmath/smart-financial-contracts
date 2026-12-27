@@ -7,6 +7,7 @@ import {IParticipantRegistry} from "./IParticipantRegistry.sol";
 import {IProductDefinitionRegistry} from "../productDefinitionRegistry/IProductDefinitionRegistry.sol";
 import {TradeableProductProgram} from "../trading/TradeableProductProgram.sol";
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 
 /**
@@ -35,8 +36,9 @@ contract ParticipantRegistry is IParticipantRegistry, Ownable2Step {
     // ------------------------------ Constructor ------------------------------ */
 
     /// @param owner_ Initial owner authorized to manage participants.
-    constructor(address owner_) {
-        _transferOwnership(owner_);
+    constructor(address owner_) Ownable(owner_) {
+        // Earlier deployments counted both the deployer and the designated owner.
+        ownershipEpoch = 2;
     }
 
     // ------------------------------ Program Directory ------------------------------ */

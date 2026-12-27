@@ -13,7 +13,7 @@ npm install --save-exact @finmath.net/smart-product-framework
 ```
 
 The package contains Solidity sources. Compile them in your project with the
-optimizer enabled. The examples are tested with Solidity 0.8.26.
+optimizer enabled. The package is tested with Solidity 0.8.24 and 0.8.26.
 
 ```solidity
 import {AbstractProduct} from "@finmath.net/smart-product-framework/base/products/AbstractProduct.sol";

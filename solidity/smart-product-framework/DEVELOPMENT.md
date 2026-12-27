@@ -106,7 +106,7 @@ clients and tests stay outside these directories.
 Start from a fresh checkout of the reviewed `main` commit. npm can include
 untracked and ignored files inside the public directories. Check the version
 in `package.json` and inspect the file list before publishing. The commands
-below show version `0.1.0`. Use the filename printed by `npm pack` for the
+below show version `0.2.0`. Use the filename printed by `npm pack` for the
 release you are preparing. From the repository root with Node.js 22.13 or
 later, run
 
@@ -116,8 +116,8 @@ npm ci
 npm test
 npm pack --dry-run
 npm pack
-npm run test:package -- ./finmath.net-smart-product-framework-0.1.0.tgz
-npm publish --dry-run --access public ./finmath.net-smart-product-framework-0.1.0.tgz
+npm run test:package -- ./finmath.net-smart-product-framework-0.2.0.tgz
+npm publish --dry-run --access public ./finmath.net-smart-product-framework-0.2.0.tgz
 npm whoami
 ```
 
@@ -135,7 +135,7 @@ Confirm that `npm whoami` shows the account you intend to use for
 same directory.
 
 ```sh
-npm publish --access public ./finmath.net-smart-product-framework-0.1.0.tgz
+npm publish --access public ./finmath.net-smart-product-framework-0.2.0.tgz
 ```
 
 ## Developing against local ERC changes

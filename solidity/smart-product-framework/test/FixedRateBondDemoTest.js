@@ -522,7 +522,8 @@ describe("FixedRateBond with local demo integrations", function () {
             transaction, bond.target);
         const complete = () => payment.completeInception(id, keys.successHash, keys.failureHash);
 
-        await expect(complete()).to.be.revertedWith("ERC20: insufficient allowance");
+        await expect(complete()).to.be.revertedWithCustomError(token, "ERC20InsufficientAllowance")
+            .withArgs(bond.target, 0n, 3n);
         expect(await bond.lockState()).to.equal(1n);
         expect(await payment.paymentStatus(id)).to.equal(1n);
         expect(await token.balanceOf(issuer.address)).to.equal(3n);
@@ -530,7 +531,8 @@ describe("FixedRateBond with local demo integrations", function () {
 
         await token.connect(issuer).approve(bond.target, 3n);
         await token.connect(issuer).transfer(outsider.address, 3n);
-        await expect(complete()).to.be.revertedWith("ERC20: transfer amount exceeds balance");
+        await expect(complete()).to.be.revertedWithCustomError(token, "ERC20InsufficientBalance")
+            .withArgs(issuer.address, 0n, 3n);
         expect(await token.allowance(issuer.address, bond.target)).to.equal(3n);
         expect(await payment.paymentStatus(id)).to.equal(1n);
         await token.connect(outsider).transfer(issuer.address, 3n);
@@ -539,7 +541,8 @@ describe("FixedRateBond with local demo integrations", function () {
 
         await payment.connect(buyer).approvePayment(id);
         await cash.connect(buyer).approve(payment.target, 0n);
-        await expect(payment.settle(id, true, keys.success)).to.be.revertedWith("ERC20: insufficient allowance");
+        await expect(payment.settle(id, true, keys.success))
+            .to.be.revertedWithCustomError(cash, "ERC20InsufficientAllowance").withArgs(payment.target, 0n, amount);
         expect(await bond.lockState()).to.equal(2n);
         expect(await payment.paymentStatus(id)).to.equal(2n);
         expect(await token.balanceOf(buyer.address)).to.equal(0n);
@@ -584,7 +587,7 @@ describe("FixedRateBond with local demo integrations", function () {
         await expect(payment.connect(outsider).approvePayment(retried.id))
             .to.be.revertedWithCustomError(payment, "DemoPaymentError");
         await expect(payment.connect(outsider).settle(retried.id, false, retried.keys.failure))
-            .to.be.revertedWith("Ownable: caller is not the owner");
+            .to.be.revertedWithCustomError(payment, "OwnableUnauthorizedAccount").withArgs(outsider.address);
         await expect(bond.connect(outsider).transferWithKey(retried.id, retried.keys.success))
             .to.be.revertedWithCustomError(bond, "NotDemoPaymentContract");
         await expect(bond.connect(buyer).transferWithKey(retried.id, retried.keys.success))

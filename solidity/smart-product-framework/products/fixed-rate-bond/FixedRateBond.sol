@@ -20,7 +20,7 @@ import {DemoAssetLocking} from "./demo/DemoAssetLocking.sol";
 import {IDecryptionContractInceptionCallback} from "@finmath.net/dvp/contracts/IDecryptionContractInceptionCallback.sol";
 
 //will be moved to utils folder from OpenZeppelin v5.0
-import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ISDCTrade} from "@finmath.net/sdc/contracts/ISDCTrade.sol";

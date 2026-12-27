@@ -1,6 +1,6 @@
 {
   "name": "@finmath.net/smart-product-framework",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Solidity building blocks for financial products, factories, trading programs and ERC-8100 state representations",
   "author": "Christian P. Fries, Raphael Prandtl",
   "license": "(Apache-2.0 AND MIT AND CC0-1.0)",
@@ -42,7 +42,7 @@
   "dependencies": {
     "@finmath.net/representable-contract-state": "0.5.1",
     "@finmath.net/sdc": "0.10.0",
-    "@openzeppelin/contracts": "4.8.0",
+    "@openzeppelin/contracts": "5.0.2",
     "solady": "0.1.26"
   },
   "devDependencies": {

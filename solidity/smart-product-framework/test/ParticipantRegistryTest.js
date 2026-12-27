@@ -75,10 +75,13 @@ describe("ParticipantRegistry identity approval", function () {
 
     it("only the owner can register or propose changes; participants cannot submit a chosen BIC", async function () {
         const params = { participant: participant.address, lei: LEI, bic: NEXT_BIC };
-        await expect(registry.connect(participant).registerParticipant(params)).to.be.revertedWith("Ownable: caller is not the owner");
+        await expect(registry.connect(participant).registerParticipant(params))
+            .to.be.revertedWithCustomError(registry, "OwnableUnauthorizedAccount").withArgs(participant.address);
         await activate();
-        await expect(registry.connect(participant).updateParticipant(params)).to.be.revertedWith("Ownable: caller is not the owner");
-        await expect(registry.connect(other).updateParticipant(params)).to.be.revertedWith("Ownable: caller is not the owner");
+        await expect(registry.connect(participant).updateParticipant(params))
+            .to.be.revertedWithCustomError(registry, "OwnableUnauthorizedAccount").withArgs(participant.address);
+        await expect(registry.connect(other).updateParticipant(params))
+            .to.be.revertedWithCustomError(registry, "OwnableUnauthorizedAccount").withArgs(other.address);
         expect((await registry.getParticipant(participant.address)).bic).to.equal(BIC);
     });
 
@@ -194,7 +197,7 @@ describe("ParticipantRegistry identity approval", function () {
             expect((await registry.getParticipant(participant.address)).bic).to.equal(NEXT_BIC);
             expect(await registry.isActiveParticipant(participant.address)).to.equal(false);
             await expect(registry.connect(participant).setParticipantStatus(participant.address, ACTIVE))
-                .to.be.revertedWith("Ownable: caller is not the owner");
+                .to.be.revertedWithCustomError(registry, "OwnableUnauthorizedAccount").withArgs(participant.address);
             await registry.setParticipantStatus(participant.address, ACTIVE);
             expect(await registry.participantStatus(participant.address)).to.equal(ACTIVE);
         });

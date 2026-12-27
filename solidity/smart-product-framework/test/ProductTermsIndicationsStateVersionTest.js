@@ -78,7 +78,7 @@ describe("ProductTermsIndications representation version", function () {
         await expect(curves.publishCurveIndications("Rollback", [quote("New"), quote("Bad<symbol")]))
             .to.be.revertedWithCustomError(curves, "InvalidCharacter");
         await expect(curves.connect(outsider).updateCurveQuote(id, quote("Original")))
-            .to.be.revertedWith("Ownable: caller is not the owner");
+            .to.be.revertedWithCustomError(curves, "OwnableUnauthorizedAccount").withArgs(outsider.address);
         await expect(curves.setIndicationStatus(id, ARCHIVED))
             .to.be.revertedWithCustomError(curves, "InvalidStatusTransition");
         expect(await curves.stateVersion()).to.equal(1n);

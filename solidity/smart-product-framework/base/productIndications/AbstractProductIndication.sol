@@ -67,10 +67,7 @@ abstract contract AbstractProductIndication is IProductIndication, IRepresentabl
     // ------------------------------ Constructor ------------------------------ */
 
     /// @param owner_ Initial owner authorized to manage indications.
-    // TODO switch to constructor Ownable(owner_) instead of calling _transferOwnership(owner_) when upgrading to openzeppelin 5.x
-    constructor(address owner_) {
-        _transferOwnership(owner_);
-    }
+    constructor(address owner_) Ownable(owner_) {}
 
     // ------------------------------ Indication Lifecycle ------------------------------ */
 
