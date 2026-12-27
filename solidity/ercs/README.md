@@ -3,7 +3,7 @@
 The revisions below identify snapshots from the local finmath/ERCs repository.
 They are draft references. The Solidity sources come from `assets/erc-<number>`
 and the specifications from `ERCS/`. Local links point into this repository.
-The framework and maintained examples consume [published npm dependencies](../smart-product-framework/README.md#source-dependencies).
+The framework and maintained examples consume [published npm dependencies](../smart-product-framework/DEVELOPMENT.md#source-dependencies).
 Their builds do not read these snapshots.
 
 | Specification | Contracts | Source revision and local differences |

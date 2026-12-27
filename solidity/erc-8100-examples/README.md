@@ -9,7 +9,7 @@
 | [legacy-smart-product-framework](../legacy/smart-product-framework/README.md) | Original SimpleBond and InterestRateSwap with their own registry, factories and resource contracts |
 | [legacy-fx-atomic-swap](../legacy/fx-atomic-swap/) | Earlier FX lifecycle and its original [sequence diagram](../legacy/fx-atomic-swap/FxAtomicSwapSequence.puml) and trade interface |
 
-The FX demo imports the [reusable FX implementation](../smart-product-framework/products/fx-spot-trade/)
+The FX demo imports the [reusable FX implementation](../smart-product-framework/modules/fx/)
 from the framework. The two legacy projects can be built
 independently. See [build commands](../README.md#build-and-test).
 

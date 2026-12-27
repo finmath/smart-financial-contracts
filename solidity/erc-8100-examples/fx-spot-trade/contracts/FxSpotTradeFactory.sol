@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: CC0-1.0
 pragma solidity ^0.8.24;
 
-import "@finmath.net/smart-product-framework/products/fx-spot-trade/ERC20PvPSettlementRouter.sol";
-import "@finmath.net/smart-product-framework/products/fx-spot-trade/FxSpotTrade.sol";
+import "@finmath.net/smart-product-framework/modules/fx/ERC20PvPSettlementRouter.sol";
+import "@finmath.net/smart-product-framework/modules/fx/FxSpotTrade.sol";
 
 /**
  * @title FX Spot Trade Factory

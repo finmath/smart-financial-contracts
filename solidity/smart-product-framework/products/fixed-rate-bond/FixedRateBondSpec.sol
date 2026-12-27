@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {CouponMath} from "../../base/products/CouponMath.sol";
+import {CouponMath} from "../../modules/fixed-income/CouponMath.sol";
 import {DateTimeLib} from "solady/src/utils/DateTimeLib.sol";
 
 error InvalidAmount();

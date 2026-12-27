@@ -142,7 +142,7 @@ converts from `9_950_000_000` to `995_000`. A source storing fractions of par
 must convert its E8 fraction to an E8 percentage by multiplying by 100.
 `couponRateBps` uses basis points. Both nominal bounds are inclusive amounts in
 the quote currency, scaled by 10⁸. Zero leaves that side of the band open.
-[Quote interface](../../base/productIndications/IActiveQuotes.sol)
+[Quote interface](../../modules/fixed-income/IActiveQuotes.sol)
 
 The bond schema gives priority to the stored request, then the selected quote
 for fields declaring that source, followed by `field.default` and
@@ -212,7 +212,7 @@ that holds an earlier request with a full deployment payload can still call
 `createProductForRequests` with the final payload prepared separately.
 
 To enable generic rendering, publish the [parameter glossary](../../resources/deployment/parameter-glossary.xml)
-once per chain and glossary version using the [publication helper](../../resources/deployment/publish.js).
+once per chain and glossary version using the [publication helper](../../deployment/publish.js).
 Deploy `FixedRateBondSchemas(glossaryAddress)`. It checks finalization, type,
 media type and the expected hash of the UTF-8 XML with LF line endings, and
 returns the address and hash alongside its ABI inputs. Multiple bond factories
@@ -296,7 +296,7 @@ coupon calls retain their own participant and callback authorization rules.
 | [FixedRateBondCreator](FixedRateBondCreator.sol) | Creates a bond in the factory's execution context |
 | [FixedRateBond](FixedRateBond.sol) | Stores validated terms and schedule, commits the economic terms hash, manages the trade, calculates amounts due and exposes document views |
 | [FixedRateBondCouponSettlement](FixedRateBondCouponSettlement.sol) | Requests coupon payments, records callback commitments and settles successful or failed payments |
-| [CouponMath](../../base/products/CouponMath.sol) | Pure ACT/ACT ICMA for a single reference period, ACT/360 and ACT/365 Fixed coupon calculations, reusable across products |
+| [CouponMath](../../modules/fixed-income/CouponMath.sol) | Pure ACT/ACT ICMA for a single reference period, ACT/360 and ACT/365 Fixed coupon calculations, reusable across products |
 | `ParticipantRegistry` | Shared participant onboarding, active status and program directory |
 | `TradeableProductProgram` | Publishes the issuer's offerings and legal resources, checks counterparties and handles requests |
 | `BondSettlementModules` | Immutable factory-selected asset and payment configuration |

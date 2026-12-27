@@ -3,7 +3,7 @@
 A program creates one reusable FX instance for its controlling participant, one other participant, and two ERC-20 tokens. Either party can propose an exchange. The other confirms the two signed amounts, settling both legs atomically through the factory's shared PvP router. The counterparty can participate with zero programs.
 
 [FxSpotTradeProduct](FxSpotTradeProduct.sol) inherits the reusable
-[FxSpotTrade](FxSpotTrade.sol)
+[FxSpotTrade](../../modules/fx/FxSpotTrade.sol)
 for the trade lifecycle and [AbstractProduct](../../base/products/AbstractProduct.sol)
 for framework metadata and XML. The [factory](FxSpotTradeProductFactory.sol) deploys
 one instance combining both. The standalone trade calls the product's
@@ -109,7 +109,7 @@ For an existing deployment, use a new `ParticipantRegistry` and a catalog pointi
 3. The offering participant publishes a finalized legal XSLT resource or reuses one. The example helper `publishFxSpotExampleDocumentation(publishText)` publishes the shared FX stylesheet. Each helper takes a callback `publishText(resourceType, mediaType, text)` that creates and returns a finalized `TextResource`.
 4. On its program, the participant calls `setOffering(id, version, legalResource)` and `setOfferingParticipant(id, version, otherParticipant, true)`.
 
-[Resource publishers](../../resources/deployment/publish.js) · [FX XML terms](../../resources/deployment/fx-spot-trade-terms.xml) · [Example stylesheet](resources/fx-spot-trade-documentation.xslt)
+[Resource publishers](../../deployment/publish.js) · [FX XML terms](../../deployment/fx-spot-trade-terms.xml) · [Example stylesheet](resources/fx-spot-trade-documentation.xslt)
 
 ## Creating an FX instance and trading
 

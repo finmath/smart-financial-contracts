@@ -5,9 +5,10 @@
 === Added
 - Smart Product Framework and its demo implementations that were originally
   distributed through the ERC-8100 repository (`representable-contract-state`).
-- A public npm package build for `@finmath.net/smart-product-framework` with
-  the reusable Solidity base, fixed-income and FX modules, and a `PaymentNotice`
-  product and factory. The release check compiles the tarball in a clean consumer.
+- The `@finmath.net/smart-product-framework` package includes `base/`, `modules/`,
+  `examples/`, `resources/` and `licenses/` directly from the framework directory.
+  The link:solidity/smart-product-framework/DEVELOPMENT.md#packaging-and-publishing[release check]
+  compiles the package, including the `PaymentNotice` product and factory, in a clean consumer.
 - Runnable original ERC-8100 bond and interest-rate-swap demos with isolated
   dependencies and lifecycle tests in `solidity/legacy/smart-product-framework/`.
 - Functional `FixedRateBond` and factory example using an
@@ -26,21 +27,24 @@
   Existing trades can still be confirmed or cancelled, and settlement continues.
 
 === Changed
-- The framework now owns the reusable FX trade, settlement router and XML
-  assets. The standalone example imports them from the product directory.
+- The Smart Product Framework npm distribution uses Apache 2.0 for the framework
+  core, fixed-income module and payment notice example. It preserves MIT and
+  CC0 exceptions and includes a link:solidity/smart-product-framework/licenses/NOTICE[framework attribution notice].
+- The standalone example imports the reusable FX trade and settlement router
+  from the framework's `modules/fx/` directory.
 - The original SDC variants and settlement contracts now live in
   `solidity/legacy/smart-derivative-contract/`. They share a Hardhat build with
   the legacy DvP and bond prototypes. The early FX swap and historical framework
   also live under `solidity/legacy/`.
-- The Smart Product Framework now builds shared contracts from `base/` and
-  implementations from `products/fixed-rate-bond/` and `products/fx-spot-trade/`.
+- The framework keeps coupon arithmetic and quote interfaces in `modules/fixed-income/`,
+  local settlement integrations in `integrations/dvp/` and reference products in `products/`.
   See the link:solidity/README.md[Solidity package guide] for updated paths.
 - The ERC-7573 snapshot now matches the framework's 0.9.0 dependency. The
   previous snapshot is retained in `solidity/legacy/erc-7573-0.1.0/`.
   Added ERC-8087 and ERC-8100 references and standalone renderer examples.
 - The framework now uses `createProduct`, `createProductForRequests`, `ProductCreated`
   and `originatingProgram`. Update contract bindings, event filters and form action
-  names as described in link:solidity/smart-product-framework/README.md#migrating-from-pr-156[the migration guide].
+  names as described in link:solidity/smart-product-framework/DEVELOPMENT.md#migrating-from-pr-156[the migration guide].
   The `offerings` getter appends the offering status.
 - Framework products specify their XML terms profile through `AbstractProduct._termsProfile()`.
   Custom subclasses must implement this hook when rebuilt. The bond keeps its ICMA profile.

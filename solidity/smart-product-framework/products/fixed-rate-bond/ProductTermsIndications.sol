@@ -2,8 +2,8 @@
 pragma solidity ^0.8.24;
 
 import {AbstractProductIndication} from "../../base/productIndications/AbstractProductIndication.sol";
-import {IActiveQuotes} from "../../base/productIndications/IActiveQuotes.sol";
-import {IQuoteVersion} from "../../base/productIndications/IQuoteVersion.sol";
+import {IActiveQuotes} from "../../modules/fixed-income/IActiveQuotes.sol";
+import {IQuoteVersion} from "../../modules/fixed-income/IQuoteVersion.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
 /**

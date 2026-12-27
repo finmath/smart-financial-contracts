@@ -9,15 +9,16 @@ are preserved with browser redirects and unchanged static assets on finmath.net.
 
 ## Components
 
-- `solidity/smart-product-framework/base/` contains the maintained core framework, ERC-8100 resources
-  and settlement helpers; `solidity/smart-product-framework/test/` tests these components.
+- `solidity/smart-product-framework/base/` contains the core framework and ERC-8100
+  resources. Its sibling `modules/` contains the reusable fixed-income and FX contracts.
+  The settlement helpers live in `integrations/dvp/` and the tests in `test/`.
 - `solidity/smart-product-framework/products/fixed-rate-bond/` adds the maintained bond, its library
   and factory with an existing ERC-20 asset and a local payment adapter. It exercises
   delivery, coupon payments and redemption between participant wallets. Its guide
   describes operator trust and the single-attempt coupon limit.
-- `solidity/smart-product-framework/products/fx-spot-trade/` owns the reusable FX
-  trade, router, XML resources and framework integration. The shared Hardhat build emits artifacts under
-  `artifacts/base/`, `artifacts/products/` and `artifacts/mocks/`.
+- `solidity/smart-product-framework/products/fx-spot-trade/` contains the FX product,
+  factory and XML templates. Hardhat artifacts follow the source layout under
+  `artifacts/`, including `base/`, `modules/`, `products/`, `examples/`, `integrations/` and `mocks/`.
 - [Standalone ERC-8100 examples](../../solidity/erc-8100-examples/README.md) include
   rendering templates and the original atomic swap.
 - `solidity/legacy/smart-product-framework/` runs the original bond and interest-rate-swap
@@ -45,15 +46,22 @@ retain their contents, messages, author dates and relationships, with canonical
 contributor identities. Later integration changes are consolidated into one commit.
 The merged history remains unchanged by the subsequent package moves.
 
-License texts, SPDX identifiers and license notices remain intact.
+The [npm package](../../solidity/smart-product-framework/README.md#licenses)
+uses Apache 2.0 for the framework core, fixed-income module and example.
+The package preserves the MIT and CC0 exceptions, the original MIT notice
+and the [Representable Contract State attribution](../../solidity/smart-product-framework/licenses/NOTICE).
 
 ## Imports and build paths after consolidation
 
-The FX example uses Foundry remappings to import the trade and router from
-`smart-product-framework/products/fx-spot-trade/`. The framework has no build
-dependency on the examples. The FX template generator and the XML and XSLT
-sources now live with the product. Regenerate from the product directory
-with `python3 scripts/generate-xml-template.py`.
+The FX example uses a local npm link and Foundry remappings to import the trade
+and router from `@finmath.net/smart-product-framework/modules/fx/`. The XML and
+XSLT sources remain with the reference product. Run
+`python3 scripts/generate-xml-template.py` from `products/fx-spot-trade/` to
+regenerate `modules/fx/FxSpotTradeXml.sol`.
+
+Update local imports of `CouponMath`, `IActiveQuotes` and `IQuoteVersion` to
+`modules/fixed-income/`. The FX terms and resource publication helpers moved
+to `deployment/`. The shared glossary remains in `resources/deployment/`.
 
 The FX trade and demonstration token import `IXMLRepresentableState` from
 `@finmath.net/representable-contract-state/contracts/IRepresentableState.sol`.
@@ -71,10 +79,11 @@ and the retained historical resources.
 
 ## Moving Solidity sources to another project
 
-The [framework](../../solidity/smart-product-framework/README.md#source-dependencies)
-declares the three ERC packages as production dependencies. If you move
-`base/` and `products/` as source, preserve their relative layout, Solidity
-imports and the framework's OpenZeppelin and Solady requirements.
+Use the [npm package](../../solidity/smart-product-framework/README.md) for
+custom products and factories. It depends on ERC-6123, ERC-8100, OpenZeppelin
+and Solady. The [local integrations](../../solidity/smart-product-framework/DEVELOPMENT.md#source-dependencies)
+also use ERC-7573. If you copy the reference products, preserve their relative
+paths to `base/` and `modules/` or update the imports to use the npm package.
 
 Check older callers in the receiving project before replacing their SDC
 dependency. For example, contracts implementing the 0.8.0 trade signatures can
@@ -85,7 +94,7 @@ npm install --save-exact '@finmath.net/sdc-legacy@npm:@finmath.net/sdc@0.8.0'
 ```
 
 Change only those older imports to `@finmath.net/sdc-legacy/contracts/...`.
-The new products use the regular package names. Install their dependencies with
+When copying sources that use all three ERC packages, install them with
 
 ```sh
 npm install --save-prod --save-exact @finmath.net/sdc@0.10.0 @finmath.net/dvp@0.10.0 \
@@ -97,11 +106,11 @@ ABI for existing deployments.
 
 ## Publishing the framework
 
-The private Hardhat workspace builds a public Solidity source package.
-The [release checks](../../solidity/smart-product-framework/README.md#packaging-and-publishing)
-install the tarball in a clean consumer and compile the base, the fixed-income
-and FX modules, and the payment notice example. The concrete bond and FX
-products and their deployment integrations remain in the workspace.
+Run `npm pack` in `solidity/smart-product-framework/`. Its
+[manifest](../../solidity/smart-product-framework/package.json) lists the five
+public directories. The [release checks](../../solidity/smart-product-framework/DEVELOPMENT.md#packaging-and-publishing)
+install the reviewed archive in a clean consumer and compile all its contracts.
+The reference products and deployment integrations stay in the repository.
 
 ## Build and validation
 
@@ -111,7 +120,7 @@ the FX demo and native solc 0.8.30 for the standalone templates.
 
 ```sh
 mvn clean verify
-(cd solidity/smart-product-framework && npm ci && npm test)
+(cd solidity/smart-product-framework && npm ci && npm test && npm run test:package)
 (cd solidity/legacy/smart-product-framework && npm ci && forge test)
 (cd solidity/erc-8100-examples/fx-spot-trade && npm ci && forge test)
 (cd solidity/erc-8100-examples/standalone && npm ci && npm run build)

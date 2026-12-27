@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: CC0-1.0
 pragma solidity ^0.8.24;
 
-import {FxSpotTrade} from "./FxSpotTrade.sol";
-import {IERC20RouterToken, IPvPSettlement} from "./ERC20PvPSettlementRouter.sol";
+import {FxSpotTrade} from "../../modules/fx/FxSpotTrade.sol";
+import {IERC20RouterToken, IPvPSettlement} from "../../modules/fx/ERC20PvPSettlementRouter.sol";
 import {IProductDefinitionRegistry} from "../../base/productDefinitionRegistry/IProductDefinitionRegistry.sol";
 import {CommonDeploymentParams} from "../../base/productFactories/ProductDeploymentTypes.sol";
 import {AbstractProduct} from "../../base/products/AbstractProduct.sol";

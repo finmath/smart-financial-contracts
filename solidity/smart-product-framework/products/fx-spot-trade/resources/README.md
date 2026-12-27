@@ -24,7 +24,7 @@ signed integers in the token's smallest unit, viewed from the inceptor: positive
 receives and negative delivers. `tradeData` and `initialSettlementData` remain
 escaped, opaque strings; their contents are not inserted as XML nodes.
 
-The framework publishes the [FX terms fragment](../../../resources/deployment/fx-spot-trade-terms.xml)
+The framework publishes the [FX terms fragment](../../../deployment/fx-spot-trade-terms.xml)
 as a finalized resource in the v2 envelope. Its `FxSpotTradeState` profile
 version 1.3.0 includes `SettlementRouter` in the FX state. Both profiles use
 `urn:example:fx-spot-trade` and render with the same example stylesheet.
@@ -130,7 +130,7 @@ python3 scripts/generate-xml-template.py
 
 The generator requires Python 3 and Foundry's `cast`. It refreshes the stylesheet
 reference and digest in the XML, then emits
-[FxSpotTradeXml.sol](../FxSpotTradeXml.sol), which supplies the contract's
+[FxSpotTradeXml.sol](../../../modules/fx/FxSpotTradeXml.sol), which supplies the contract's
 `stateXmlTemplate()`, `statePartIndexXmlTemplate()` and `statePartXmlTemplate(uint256)` responses.
 
 New factory/trade deployments emit this envelope. Existing deployments retain

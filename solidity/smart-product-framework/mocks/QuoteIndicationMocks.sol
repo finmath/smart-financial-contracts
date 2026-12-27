@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {AbstractProductIndication} from "../base/productIndications/AbstractProductIndication.sol";
-import {IActiveQuotes} from "../base/productIndications/IActiveQuotes.sol";
+import {IActiveQuotes} from "../modules/fixed-income/IActiveQuotes.sol";
 import {IProductIndication} from "../base/productIndications/IProductIndication.sol";
 import {IXMLRepresentableStatePart} from "@finmath.net/representable-contract-state/contracts/IRepresentableState.sol";
 

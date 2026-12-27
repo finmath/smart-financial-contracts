@@ -6,7 +6,7 @@ import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165C
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {IProductSchemas} from "../../base/productFactories/IProductSchemas.sol";
 import {ITextResource} from "@finmath.net/representable-contract-state/contracts/ITextResource.sol";
-import {CouponMath} from "../../base/products/CouponMath.sol";
+import {CouponMath} from "../../modules/fixed-income/CouponMath.sol";
 import {FixedRateBondSpec} from "./FixedRateBondSpec.sol";
 
 /// @notice Reusable form schemas for factories using this fixed-rate bond specification.

@@ -2,14 +2,14 @@
 pragma solidity ^0.8.24;
 
 import {TradeAuthorizable} from "@finmath.net/sdc/contracts/TradeAuthorizable.sol";
-import {FxSpotTrade} from "@finmath.net/smart-product-framework/products/fx-spot-trade/FxSpotTrade.sol";
+import {FxSpotTrade} from "@finmath.net/smart-product-framework/modules/fx/FxSpotTrade.sol";
 import {FxSpotTradeFactory} from "../contracts/FxSpotTradeFactory.sol";
 import {ERC20TokenExample} from "../contracts/ERC20TokenExample.sol";
 import {
     IERC20RouterToken,
     IPvPSettlement,
     ERC20PvPSettlementRouter
-} from "@finmath.net/smart-product-framework/products/fx-spot-trade/ERC20PvPSettlementRouter.sol";
+} from "@finmath.net/smart-product-framework/modules/fx/ERC20PvPSettlementRouter.sol";
 import {Vm, ReturnToken, ReentrantCounterparty} from "./TestSupport.sol";
 
 contract FxSpotTradeTest {

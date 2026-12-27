@@ -298,9 +298,9 @@ npm ci
 
 The example provides a standalone factory and demonstration token. Foundry
 uses [remappings.txt](remappings.txt) to import the reusable
-[trade](../../smart-product-framework/products/fx-spot-trade/FxSpotTrade.sol)
-and [settlement router](../../smart-product-framework/products/fx-spot-trade/ERC20PvPSettlementRouter.sol)
-from the framework product directory via the local npm link. The trade imports
+[trade](../../smart-product-framework/modules/fx/FxSpotTrade.sol)
+and [settlement router](../../smart-product-framework/modules/fx/ERC20PvPSettlementRouter.sol)
+from the framework’s `modules/fx/` directory via the local npm link. The trade imports
 `ISDCTrade`, `TradeAuthorizable` and `TradeIdGenerator` from `@finmath.net/sdc`.
 The trade and token use `@finmath.net/representable-contract-state` for their
 XML interface. Keep the framework and demo directories together.

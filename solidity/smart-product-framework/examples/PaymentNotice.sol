@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
+// Smart Product Framework by Christian P. Fries and Raphael Prandtl.
 pragma solidity ^0.8.24;
 
 import {AbstractProduct} from "../base/products/AbstractProduct.sol";

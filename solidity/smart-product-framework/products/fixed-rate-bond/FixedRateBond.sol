@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {ProductLib} from "../../base/products/ProductLib.sol";
-import {CouponMath} from "../../base/products/CouponMath.sol";
+import {CouponMath} from "../../modules/fixed-income/CouponMath.sol";
 import {
     CouponPeriod, FixedRateBondTerms, FixedRateBondDeploymentPayload, FixedRateBondSpec,
     InvalidAmount, InvalidCouponPeriod, InvalidCouponFrequency

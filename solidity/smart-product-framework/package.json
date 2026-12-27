@@ -1,16 +1,9 @@
 {
   "name": "@finmath.net/smart-product-framework",
   "version": "0.1.0",
-  "private": true,
   "description": "Solidity building blocks for financial products, factories, trading programs and ERC-8100 state representations",
-  "scripts": {
-    "build": "hardhat build",
-    "test": "hardhat test",
-    "package": "node npm/pack.mjs",
-    "test:package": "node npm/pack.mjs --test"
-  },
   "author": "Christian P. Fries, Raphael Prandtl",
-  "license": "SEE LICENSE IN README.md",
+  "license": "(Apache-2.0 AND MIT AND CC0-1.0)",
   "homepage": "https://github.com/finmath/smart-financial-contracts/tree/main/solidity/smart-product-framework#readme",
   "repository": {
     "type": "git",
@@ -30,34 +23,43 @@
   "publishConfig": {
     "access": "public"
   },
+  "files": [
+    "base/",
+    "modules/",
+    "examples/",
+    "resources/",
+    "licenses/"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "hardhat build",
+    "test": "hardhat test",
+    "test:package": "node scripts/test-package.mjs"
+  },
   "engines": {
     "node": ">=22.13.0"
   },
+  "dependencies": {
+    "@finmath.net/representable-contract-state": "0.5.1",
+    "@finmath.net/sdc": "0.10.0",
+    "@openzeppelin/contracts": "4.8.0",
+    "solady": "0.1.26"
+  },
   "devDependencies": {
+    "@ethereumjs/common": "^4.4.0",
+    "@finmath.net/dvp": "0.10.0",
     "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^3.0.7",
     "@types/chai": "^5.2.3",
     "@types/chai-as-promised": "^8.0.2",
     "@types/mocha": "^10.0.10",
     "@types/node": "^26.1.2",
+    "@xmldom/xmldom": "0.9.12",
     "chai": "^6.2.2",
     "dotenv": "16.3.1",
-    "ethereumjs-wallet": "^1.0.2",
-    "hardhat": "^3.11.1"
-  },
-  "dependencies": {
-    "@ethereumjs/common": "^4.4.0",
-    "@finmath.net/dvp": "0.10.0",
-    "@finmath.net/representable-contract-state": "0.5.1",
-    "@finmath.net/sdc": "0.10.0",
-    "@openzeppelin/contracts": "4.8.0",
-    "@xmldom/xmldom": "0.9.12",
     "eth-crypto": "^2.7.0",
+    "ethereumjs-wallet": "^1.0.2",
     "ethers": "^6.17.0",
-    "secp256k1": "^5.0.1",
-    "solady": "0.1.26"
-  },
-  "type": "module",
-  "optionalDependencies": {
-    "@nomicfoundation/solidity-analyzer-linux-x64-gnu": "0.1.1"
+    "hardhat": "^3.11.1",
+    "secp256k1": "^5.0.1"
   }
 }

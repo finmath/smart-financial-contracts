@@ -1,7 +1,7 @@
 import hre from "hardhat";
 import { expect } from "chai";
 import { AbiCoder, ZeroAddress, ZeroHash, id, keccak256, toUtf8Bytes } from "ethers";
-import { publishFxSpotTerms, publishFxSpotExampleDocumentation } from "../resources/deployment/publish.js";
+import { publishFxSpotTerms, publishFxSpotExampleDocumentation } from "../deployment/publish.js";
 import { confirmReviewedParticipantData, createProgram } from "./helpers/participantRegistry.js";
 import { eventArgs } from "./helpers/fixedRateBondDemo.js";
 

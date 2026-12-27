@@ -1,6 +1,6 @@
 import hre from "hardhat";
 import { AbiCoder, keccak256, sha256, toUtf8Bytes } from "ethers";
-import { publishParameterGlossary } from "../../resources/deployment/publish.js";
+import { publishParameterGlossary } from "../../deployment/publish.js";
 import { confirmReviewedParticipantData, createProgram } from "./participantRegistry.js";
 
 export const utc = date => BigInt(Date.parse(`${date}T00:00:00Z`) / 1000);

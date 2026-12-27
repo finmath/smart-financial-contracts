@@ -12,6 +12,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--check", action="store_true", help="check generated files without writing")
 args = parser.parse_args()
 root = Path(__file__).resolve().parent.parent
+framework = root.parent.parent
 xml_path = root / "resources/fx-spot-trade-template.xml"
 stylesheet = (root / "resources/fx-spot-trade-documentation.xslt").read_bytes()
 ET.fromstring(stylesheet)
@@ -62,11 +63,11 @@ library FxSpotTradeXml {
     }
 }
 '''
-outputs = {xml_path: xml, root / "FxSpotTradeXml.sol": solidity}
+outputs = {xml_path: xml, framework / "modules/fx/FxSpotTradeXml.sol": solidity}
 for path, content in outputs.items():
     if args.check:
         if not path.exists() or path.read_text() != content:
-            raise SystemExit(f"Regenerate {path.relative_to(root)} with {Path(__file__).name}")
+            raise SystemExit(f"Regenerate {path.relative_to(framework)} with {Path(__file__).name}")
     else:
         path.write_text(content)
 print("XML template and Solidity source are consistent." if args.check else "Generated XML template and Solidity source.")

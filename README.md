@@ -23,8 +23,9 @@ compiler and dependency configurations for each package.
 | Original framework, FX swap and earlier ERC-7573 snapshot | [Legacy guide](solidity/legacy/README.md) | Separate historical builds and references |
 | Existing project documentation | [`src/site/markdown/`](src/site/markdown/index.md) | `mvn site` |
 
-The framework is an independent Node package that uses the
-[published ERC-6123, ERC-7573 and ERC-8100 dependencies](solidity/smart-product-framework/README.md#source-dependencies).
+The [Smart Product Framework npm package](solidity/smart-product-framework/README.md)
+uses ERC-6123 and ERC-8100. The local settlement integrations also use
+[ERC-7573](solidity/smart-product-framework/DEVELOPMENT.md#source-dependencies).
 The reference snapshots in `solidity/ercs/` have independent builds.
 The framework does not change the existing Maven
 project, Java package names, service endpoints, frontend paths or published Maven
@@ -38,7 +39,7 @@ The Smart Product Framework and its demo implementations were originally
 distributed through the ERC-8100 repository (`representable-contract-state`).
 The framework provides shared product definitions, a participant registry,
 participant programs with optional offering indications and form schemas,
-XML-representable product state and settlement helpers. See the [framework guide](solidity/smart-product-framework/README.md) and
+XML-representable product state and settlement helpers. See the [development guide](solidity/smart-product-framework/DEVELOPMENT.md) and
 [migration record](docs/migration/smart-financial-contracts.md) for repository layout,
 compatibility and validation.
 
@@ -80,5 +81,6 @@ by Christian Fries (`cfries`) and Raphael Prandtl (`RKP1101`). Later framework
 updates and the repository migration are consolidated into one integration
 commit. The merged history remains available across the package moves.
 
-See [LICENSE.txt](LICENSE.txt), the framework's source notices and individual SPDX
-headers. Components retain their original licenses and license notices.
+See [LICENSE.txt](LICENSE.txt) and the [framework's license summary](solidity/smart-product-framework/README.md#licenses)
+for the Apache 2.0 terms, MIT and CC0 exceptions, and attribution notices.
+Other components retain their individual licenses.

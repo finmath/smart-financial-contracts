@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {CouponMath} from "../base/products/CouponMath.sol";
+import {CouponMath} from "../modules/fixed-income/CouponMath.sol";
 
 contract CouponMathTest {
     uint64 private constant JANUARY_2024 = 1_704_067_200;

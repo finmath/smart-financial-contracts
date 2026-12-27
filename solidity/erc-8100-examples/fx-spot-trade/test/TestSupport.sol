@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: CC0-1.0
 pragma solidity ^0.8.24;
 
-import {FxSpotTrade} from "@finmath.net/smart-product-framework/products/fx-spot-trade/FxSpotTrade.sol";
-import {IERC20RouterToken} from "@finmath.net/smart-product-framework/products/fx-spot-trade/ERC20PvPSettlementRouter.sol";
+import {FxSpotTrade} from "@finmath.net/smart-product-framework/modules/fx/FxSpotTrade.sol";
+import {IERC20RouterToken} from "@finmath.net/smart-product-framework/modules/fx/ERC20PvPSettlementRouter.sol";
 
 /// @dev The suite needs only these Foundry cheatcodes; no external test library is required.
 interface Vm {

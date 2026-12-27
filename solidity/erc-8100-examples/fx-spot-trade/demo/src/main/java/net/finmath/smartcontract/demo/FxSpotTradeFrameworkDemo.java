@@ -76,7 +76,7 @@ public final class FxSpotTradeFrameworkDemo {
 
         Bytes32 termsType = chain.call(factory, "productTermsTemplateResourceType", List.of(), Bytes32.class);
         String template = publishText(chain, admin, termsType, "application/xml",
-                Files.readAllBytes(framework.resolve("resources/deployment/fx-spot-trade-terms.xml")));
+                Files.readAllBytes(framework.resolve("deployment/fx-spot-trade-terms.xml")));
         var definition = new DynamicStruct(new Utf8String("FX spot"),
                 new StaticStruct(new Address(factory), new Address(template)));
         var published = chain.send(admin, catalog, "publishProductDefinition", List.of(definition));

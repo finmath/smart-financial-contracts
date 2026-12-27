@@ -6,7 +6,7 @@ import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165C
 import {AbstractProductFactory} from "../../base/productFactories/AbstractProductFactory.sol";
 import {IProductSchemas, IProductSchemaSource} from "../../base/productFactories/IProductSchemas.sol";
 import {ProductDeploymentParams} from "../../base/productFactories/ProductDeploymentTypes.sol";
-import {CouponMath} from "../../base/products/CouponMath.sol";
+import {CouponMath} from "../../modules/fixed-income/CouponMath.sol";
 import {FixedRateBondCreator} from "./FixedRateBondCreator.sol";
 import {FixedRateBondSpec} from "./FixedRateBondSpec.sol";
 import {BondSettlementModules} from "./BondSettlementModules.sol";

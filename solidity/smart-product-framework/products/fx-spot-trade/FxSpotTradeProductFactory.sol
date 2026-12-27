@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: CC0-1.0
 pragma solidity ^0.8.24;
 
-import {ERC20PvPSettlementRouter, IERC20RouterToken} from "./ERC20PvPSettlementRouter.sol";
+import {ERC20PvPSettlementRouter, IERC20RouterToken} from "../../modules/fx/ERC20PvPSettlementRouter.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {AbstractProductFactory} from "../../base/productFactories/AbstractProductFactory.sol";
 import {IBilateralProductFactory} from "../../base/productFactories/IBilateralProductFactory.sol";
