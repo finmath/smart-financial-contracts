@@ -38,11 +38,6 @@ implementation can be extended with this call decryption functionality, or both 
   `store`, `decrypt`, `decryptedArgumentsReceiver` and `execute`. The same file
   contains the example target `demoTargetFunction`.
 
-The source README referred to a separate `CallDecryptionOracleDemoContract.sol`.
-That file is absent from the [pinned ERC snapshot](../README.md). The separate
-demo in `finmath-decryption-oracle` is under `oracle-execution/src/main/solidity/legacy/`
-and uses a different sequence.
-
 ## Diagrams
 
 - [Transparent call with encrypted arguments](doc/encrypted-arguments-transparent-call-flow.svg)
