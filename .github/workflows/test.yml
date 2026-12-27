@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: solidity/smart-derivative-contract
+        working-directory: solidity/legacy/smart-derivative-contract
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,6 +36,6 @@ jobs:
           # Retain the runtime supported by the existing Hardhat 2.12 lockfile.
           node-version: 16
           cache: npm
-          cache-dependency-path: solidity/smart-derivative-contract/package-lock.json
+          cache-dependency-path: solidity/legacy/smart-derivative-contract/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm test

@@ -25,9 +25,10 @@
 === Changed
 - The framework now owns the reusable FX trade, settlement router and XML
   assets. The standalone example imports them from the product directory.
-- SDC variants and settlement contracts now live in `solidity/smart-derivative-contract/`.
-  The original DvP and bond prototypes, early FX swap and historical framework
-  are grouped under `solidity/legacy/`.
+- The original SDC variants and settlement contracts now live in
+  `solidity/legacy/smart-derivative-contract/`. They share a Hardhat build with
+  the legacy DvP and bond prototypes. The early FX swap and historical framework
+  also live under `solidity/legacy/`.
 - The Smart Product Framework now builds shared contracts from `base/` and
   implementations from `products/fixed-rate-bond/` and `products/fx-spot-trade/`.
   See the link:solidity/README.md[Solidity package guide] for updated paths.

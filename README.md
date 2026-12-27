@@ -16,11 +16,11 @@ compiler and dependency configurations for each package.
 | FX Spot Trade demo | [`solidity/erc-8100-examples/fx-spot-trade/`](solidity/erc-8100-examples/fx-spot-trade/README.md) | `cd solidity/erc-8100-examples/fx-spot-trade && npm ci && forge test` |
 | Java valuation oracle, derivative models, XML schemas and demos | [`src/`](src/), [`pom.xml`](pom.xml) | Java 17: `mvn clean verify` |
 | Derivative service frontend | [`frontend/`](frontend/) | `cd frontend && npm ci && npm run build` |
-| Derivative contracts | [`solidity/smart-derivative-contract/`](solidity/smart-derivative-contract/README.md) | `cd solidity/smart-derivative-contract && npm ci --ignore-scripts && npm test` |
-| Legacy DvP, smart bond, original framework and FX swap | [Legacy guide](solidity/legacy/README.md) | Separate historical builds |
 | ERC-6123 interfaces and reference implementations | [`solidity/ercs/erc-6123/`](solidity/ercs/erc-6123/README.md) | `cd solidity/ercs/erc-6123 && npm ci && npm test` |
 | ERC-7573, ERC-8087 and ERC-8100 reference contracts | [ERC index and compatibility notes](solidity/ercs/README.md) | Reference material |
 | Standalone ERC-8100 rendering examples | [Example guide](solidity/erc-8100-examples/README.md) | `cd solidity/erc-8100-examples/standalone && npm ci && npm run build` (solc 0.8.30) |
+| Legacy SDC, DvP and smart bond prototypes | [`solidity/legacy/smart-derivative-contract/`](solidity/legacy/smart-derivative-contract/README.md) | `cd solidity/legacy/smart-derivative-contract && npm ci --ignore-scripts && npm test` (Node.js 16) |
+| Original framework, FX swap and earlier ERC-7573 snapshot | [Legacy guide](solidity/legacy/README.md) | Separate historical builds and references |
 | Existing project documentation | [`src/site/markdown/`](src/site/markdown/index.md) | `mvn site` |
 
 The framework is an independent Node package that uses the

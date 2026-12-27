@@ -10,8 +10,7 @@ for issuance and trading, or the [ERC reference index](ercs/README.md) for stand
 | [smart-product-framework/base](smart-product-framework/base/) | Registries, factories, trading programs, product interfaces, XML resources and settlement helpers |
 | [smart-product-framework/products/fixed-rate-bond](smart-product-framework/products/fixed-rate-bond/README.md) | Bond factory, terms, quote curves, issuance, coupons and redemption |
 | [smart-product-framework/products/fx-spot-trade](smart-product-framework/products/fx-spot-trade/README.md) | FX factory, program admission and agreement on legal documents |
-| [smart-derivative-contract](smart-derivative-contract/README.md) | SDC variants and ERC-20 settlement with their original ABI and Hardhat 2 build |
-| [legacy](legacy/README.md) | Older DvP and bond prototypes, historical framework, atomic swap and ERC-7573 snapshot |
+| [legacy](legacy/README.md) | [Original SDC and ERC-20 settlement](legacy/smart-derivative-contract/README.md), DvP and bond prototypes, historical framework, atomic swap and ERC-7573 snapshot |
 
 ## Which FX contract should I use?
 
@@ -46,8 +45,8 @@ listed in [Source dependencies](smart-product-framework/README.md#source-depende
 (cd solidity/legacy/smart-product-framework && npm ci && forge test)
 (cd solidity/legacy/fx-atomic-swap && forge test)
 
-# Node.js 16
-(cd solidity/smart-derivative-contract && npm ci --ignore-scripts && npm test)
+# Node.js 16 for the original SDC, DvP and bond prototypes
+(cd solidity/legacy/smart-derivative-contract && npm ci --ignore-scripts && npm test)
 ```
 
 See the [example guide](erc-8100-examples/README.md) for the standalone rendering

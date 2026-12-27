@@ -20,7 +20,7 @@ Their builds do not read these snapshots.
   The local snapshot carries the same version number, but its settlement ABI
   differs. The npm release uses signed transfers and `initiateSettlement(address)`.
   Its `SDCSingleTrade` supports one delegate per party. The
-  [legacy derivative package](../smart-derivative-contract/doc/README.md) uses a separate ABI.
+  [legacy derivative package](../legacy/smart-derivative-contract/README.md) uses a separate ABI.
 - **DvP.** The [previous 0.1.0 snapshot](../legacy/erc-7573-0.1.0/) contained
   only the locking and decryption interfaces. The current snapshot includes the
   inception callback, key generation and oracle interfaces. The key oracle and

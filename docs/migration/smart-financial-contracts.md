@@ -24,7 +24,8 @@ are preserved with browser redirects and unchanged static assets on finmath.net.
   demos with their original framework and isolated dependencies.
 - `solidity/erc-8100-examples/fx-spot-trade/` contains the standalone FX demo and walkthrough.
 - `solidity/legacy/` contains the older prototypes, historical source material and original examples.
-- `solidity/smart-derivative-contract/` contains the derivative contracts and their Hardhat build.
+- `solidity/legacy/smart-derivative-contract/` preserves the original SDC ABI and
+  the shared Hardhat 2 build for SDC, DvP and smart bond prototypes.
 - `solidity/ercs/` contains [versioned ERC references and compatibility notes](../../solidity/ercs/README.md).
 - The root Maven project, Java packages and frontend retain their paths and
   published artifact identities.
@@ -64,7 +65,7 @@ Existing deployments keep their original bytecode.
 
 The SDC build and the legacy Hardhat prototypes share one lockfile and compiler
 configuration. Preserve the directory links described in the
-[SDC guide](../../solidity/smart-derivative-contract/README.md). The
+[SDC guide](../../solidity/legacy/smart-derivative-contract/README.md). The
 [legacy guide](../../solidity/legacy/README.md) lists the separate Foundry builds
 and the retained historical resources.
 
@@ -115,7 +116,7 @@ mvn clean verify
 (cd solidity/erc-8100-examples/fx-spot-trade && npm ci && forge test)
 (cd solidity/erc-8100-examples/standalone && npm ci && npm run build)
 (cd frontend && npm ci && npm run build)
-(cd solidity/smart-derivative-contract && npm ci --ignore-scripts && npm test)
+(cd solidity/legacy/smart-derivative-contract && npm ci --ignore-scripts && npm test)
 ```
 
 ## Historical validation at the original integration revision

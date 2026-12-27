@@ -42,8 +42,9 @@ that instance.
 The inceptor's amounts and participant order remain unchanged at confirmation.
 Each termination method takes `(tradeId, requestingParty, terminationPayment,
 terminationTerms)`, with the payment always viewed from the original requesting
-party. Use these interfaces and examples together. Legacy derivatives in `../../smart-derivative-contract/` retain
-their older ABI.
+party. Use these interfaces and examples together. The
+[legacy derivative contracts](../../legacy/smart-derivative-contract/README.md)
+retain their older ABI.
 
 The derivative reference implementations inherit `TradeAuthorizable`. A participant
 can submit its own trade actions or authorize an operator on that particular contract:

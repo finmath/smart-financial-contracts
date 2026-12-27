@@ -1,10 +1,12 @@
-# Smart Derivative Contract
+# Legacy Smart Derivative Contract
 
 This package retains the original SDC implementations and the compiler settings
 used by the derivative project. Its [ISDC interface](contracts/sdc/ISDC.sol)
-accepts a single counterparty at inception. The [current ERC-6123 interface](../ercs/erc-6123/contracts/ISDCTrade.sol)
-takes both participants and returns a trade ID. Changing interfaces requires
-updating the contracts, callers and lifecycle tests together.
+accepts a single counterparty at inception. The [current ERC-6123 interface](../../ercs/erc-6123/contracts/ISDCTrade.sol)
+takes both participants and returns a trade ID. The original settlement token
+calls `afterTransfer(uint256,bool)`, while the [ERC-6123 callback](../../ercs/erc-6123/contracts/IAsyncTransferCallback.sol)
+takes `(bool,uint256,string)`. Changing interfaces requires updating the
+contracts, callers and lifecycle tests together.
 
 | Source | Purpose |
 | --- | --- |
@@ -18,25 +20,25 @@ See the [original lifecycle notes](doc/SDC.md) for historical context.
 
 ## Build and test
 
-Use the Node.js 16 runtime pinned by the [legacy CI job](../../.github/workflows/test.yml)
+Use the Node.js 16 runtime pinned by the [legacy CI job](../../../.github/workflows/test.yml)
 and run from the repository root.
 
 ```sh
-cd solidity/smart-derivative-contract
+cd solidity/legacy/smart-derivative-contract
 npm ci --ignore-scripts
 npm run build
 npm test
 ```
 
-Hardhat 2 runs the tests on an isolated local chain. The build shares this
-package's compiler and lockfile with two [legacy prototypes](../legacy/README.md).
-The links in `contracts/legacy/` point to their source directories. Preserve
-symlinks when checking out the repository. The bond resolves its imports from
-this Hardhat project root. None of the contracts in `contracts/sdc/` import
-a legacy prototype.
+Hardhat 2 runs the tests on an isolated local chain. The links in
+`contracts/legacy/` bring the sibling [DvP](../dvp/contracts/) and
+[smart bond](../smart-bond/contracts/SmartBondContract.sol) sources into this
+build. Preserve symlinks when checking out the repository. The bond imports
+`contracts/sdc/ISDC.sol` and `contracts/sdc/ERC20Settlement.sol` from this
+Hardhat project. The SDC contracts do not import either prototype.
 
 The five active tests in [test/legacy/dvp](test/legacy/dvp/) exercise the old
 DvP prototype through transfer inception. They do not cover the SDC variants
 or a complete settlement. The [historical bond tests](test/legacy/smart-bond/SDCBond.js)
-are commented out. The [ERC-6123 tests](../ercs/erc-6123/test/) exercise the
+are commented out. The [ERC-6123 tests](../../ercs/erc-6123/test/) exercise the
 separate reference implementation.
